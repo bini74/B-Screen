@@ -3,6 +3,7 @@ name = "bscreen"
 description = "B-Screen : l'application et la commande bscreen"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

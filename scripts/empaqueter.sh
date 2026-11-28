@@ -42,6 +42,11 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BINAIRE" "$APP/Contents/MacOS/bscreen"
 sed -e "s/@VERSION@/$VERSION/" -e "s/@BUILD@/$BUILD/" assets/Info.plist > "$APP/Contents/Info.plist"
 cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# Licence, contrat d'utilisation (montré à l'accueil) et mentions des composants de tiers.
+mkdir -p "$APP/Contents/Resources/licences"
+cp LICENSE CREDITS.md "$APP/Contents/Resources/licences/"
+cp -R assets/cluf "$APP/Contents/Resources/cluf"
+cp assets/licences/*.txt "$APP/Contents/Resources/licences/"
 # Modèles d'empreintes de voix (Core ML), vérifiés par empreinte SHA-256.
 scripts/modeles.sh >/dev/null
 mkdir -p "$APP/Contents/Resources/modeles"

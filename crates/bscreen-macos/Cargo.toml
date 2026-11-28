@@ -3,6 +3,7 @@ name = "bscreen-macos"
 description = "Couche système macOS de B-Screen : autorisations, barre des menus, ouverture à la connexion (puis capture, audio…)"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

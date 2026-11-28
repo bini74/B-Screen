@@ -3,6 +3,7 @@ name = "bscreen-api"
 description = "Cœur portable de B-Screen pour les autres programmes : serveur MCP en lecture seule (puis API HTTP locale, export)"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

@@ -3,6 +3,7 @@ name = "icones"
 description = "Génère l'icône de l'app et l'icône de la barre des menus à partir des SVG du logo"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

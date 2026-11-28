@@ -42,6 +42,15 @@ pub trait SourceAccueil: Send + Sync {
     fn icone_app(&self, identifiant: &str) -> Option<bscreen_core::image::ImageBgra>;
     /// Mode d'essai : photographie la fenêtre (`vue` : la vue native) sous ce nom.
     fn photographier(&self, _vue: *mut std::ffi::c_void, _nom: &str) {}
+    /// Cette version a-t-elle un serveur (et donc des comptes) ?
+    fn serveur(&self) -> bool {
+        false
+    }
+    /// Crée le compte (`inscription`) ou s'y connecte ; rend le nom de la formule. Lent : hors du
+    /// fil principal.
+    fn ouvrir_compte(&self, _inscription: bool, _email: &str, _mot_de_passe: &str) -> Result<String, String> {
+        Err("pas de serveur".into())
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -50,15 +59,21 @@ enum Etape {
     Contrat,
     Autorisations,
     Coffre,
+    /// Le compte, après le coffre : son état est rangé dans les données chiffrées.
+    Compte,
     Pret,
 }
 
 impl Etape {
-    const TOUTES: [Etape; 5] = [Etape::Bienvenue, Etape::Contrat, Etape::Autorisations, Etape::Coffre, Etape::Pret];
+    const TOUTES: [Etape; 6] = [Etape::Bienvenue, Etape::Contrat, Etape::Autorisations, Etape::Coffre, Etape::Compte, Etape::Pret];
+}
 
-    fn rang(self) -> usize {
-        Self::TOUTES.iter().position(|e| *e == self).unwrap_or(0)
-    }
+/// Le compte : à ouvrir, en cours, ouvert (avec sa formule), ou refusé.
+enum EtatCompte {
+    AFaire,
+    EnCours,
+    Ouvert(String),
+    Erreur(String),
 }
 
 /// Le coffre : pas encore créé, en création, créé (avec sa clé, montrée une fois), ou en échec.
@@ -82,6 +97,12 @@ pub struct Accueil {
     cle_copiee: bool,
     rapports_auto: bool,
     mises_a_jour_auto: bool,
+    /// Le compte : créer (vrai) ou se connecter, l'adresse, le mot de passe, le champ qui a le clavier.
+    inscription: bool,
+    email: String,
+    mot_de_passe: String,
+    champ_mdp: bool,
+    compte: EtatCompte,
     logo: Option<Arc<RenderImage>>,
     /// Ce qui démarre B-Screen une fois l'accueil fini.
     quand_fini: Option<Box<dyn FnOnce(&mut App)>>,
@@ -108,6 +129,11 @@ pub fn essai_photos(cx: &mut App, source: Arc<dyn SourceAccueil>, langue: &str) 
                     a.coffre = Coffre::Cree("7K2QX-M9PDA-4HZRT-C1WNE-8BVJ3-YF6KS-0QMXT-P5RGD".into());
                     a.cle_notee = true;
                 }
+                if etape == Etape::Compte {
+                    a.email = "camille@exemple.fr".into();
+                    a.mot_de_passe = "motdepasse".into();
+                    a.champ_mdp = true;
+                }
                 a.autorisations = a.source.autorisations();
                 cx.notify();
             });
@@ -118,7 +144,7 @@ pub fn essai_photos(cx: &mut App, source: Arc<dyn SourceAccueil>, langue: &str) 
                 if let Ok(poignee) = window.window_handle()
                     && let RawWindowHandle::AppKit(appkit) = poignee.as_raw()
                 {
-                    source.photographier(appkit.ns_view.as_ptr(), &format!("accueil-{langue}-{}-{etape:?}", etape.rang() + 1));
+                    source.photographier(appkit.ns_view.as_ptr(), &format!("accueil-{langue}-{etape:?}"));
                 }
             });
         }
@@ -214,6 +240,11 @@ impl Accueil {
             cle_copiee: false,
             rapports_auto: r.rapports_auto,
             mises_a_jour_auto: r.mises_a_jour_auto,
+            inscription: true,
+            email: String::new(),
+            mot_de_passe: String::new(),
+            champ_mdp: false,
+            compte: EtatCompte::AFaire,
             logo,
             quand_fini: Some(quand_fini),
             fini: false,
@@ -237,8 +268,38 @@ impl Accueil {
             Etape::Contrat => self.contrat_accepte,
             Etape::Autorisations => true,
             Etape::Coffre => matches!(self.coffre, Coffre::Cree(_)) && self.cle_notee,
+            Etape::Compte => matches!(self.compte, EtatCompte::Ouvert(_)),
             Etape::Pret => true,
         }
+    }
+
+    /// Les étapes de cette version (sans serveur : pas de compte).
+    fn etapes(&self) -> Vec<Etape> {
+        Etape::TOUTES.into_iter().filter(|e| *e != Etape::Compte || self.source.serveur()).collect()
+    }
+
+    fn ouvrir_compte(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.compte, EtatCompte::EnCours | EtatCompte::Ouvert(_)) || self.email.trim().is_empty() || self.mot_de_passe.is_empty() {
+            return;
+        }
+        self.compte = EtatCompte::EnCours;
+        let (source, inscription, email, mdp) = (Arc::clone(&self.source), self.inscription, self.email.clone(), self.mot_de_passe.clone());
+        let travail = cx.background_executor().spawn(async move { source.ouvrir_compte(inscription, &email, &mdp) });
+        cx.spawn(async move |vue, cx| {
+            let resultat = travail.await;
+            let _ = vue.update(cx, |a, cx| {
+                a.compte = match resultat {
+                    Ok(formule) => {
+                        a.mot_de_passe.clear();
+                        EtatCompte::Ouvert(formule)
+                    }
+                    Err(e) => EtatCompte::Erreur(e),
+                };
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     fn continuer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -258,8 +319,9 @@ impl Accueil {
             Etape::Coffre => {
                 // La clé ne reste pas en mémoire plus longtemps que nécessaire.
                 self.coffre = Coffre::Cree(String::new());
-                self.etape = Etape::Pret;
+                self.etape = if self.source.serveur() { Etape::Compte } else { Etape::Pret };
             }
+            Etape::Compte => self.etape = Etape::Pret,
             Etape::Pret => self.terminer(window, cx),
         }
         cx.notify();
@@ -311,21 +373,43 @@ impl Accueil {
 
     fn touche(&mut self, evenement: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let touche = &evenement.keystroke;
+        let compte_a_ouvrir = self.etape == Etape::Compte && !matches!(self.compte, EtatCompte::Ouvert(_));
         if touche.key == "enter" {
-            self.continuer(window, cx);
+            if compte_a_ouvrir && !self.champ_mdp {
+                self.champ_mdp = true;
+                cx.notify();
+            } else if compte_a_ouvrir {
+                self.ouvrir_compte(cx);
+            } else {
+                self.continuer(window, cx);
+            }
             return;
         }
-        if self.etape != Etape::Bienvenue || touche.modifiers.platform || touche.modifiers.control {
+        if touche.key == "tab" && compte_a_ouvrir {
+            self.champ_mdp = !self.champ_mdp;
+            cx.notify();
             return;
         }
+        if touche.modifiers.platform || touche.modifiers.control {
+            return;
+        }
+        let texte = match self.etape {
+            Etape::Bienvenue => &mut self.prenom,
+            Etape::Compte if compte_a_ouvrir && self.champ_mdp => &mut self.mot_de_passe,
+            Etape::Compte if compte_a_ouvrir => &mut self.email,
+            _ => return,
+        };
         match touche.key.as_str() {
             "backspace" => {
-                self.prenom.pop();
+                texte.pop();
             }
             _ => match touche.key_char.as_ref() {
-                Some(c) if !c.chars().any(char::is_control) && self.prenom.chars().count() < 40 => self.prenom.push_str(c),
+                Some(c) if !c.chars().any(char::is_control) && texte.chars().count() < 120 => texte.push_str(c),
                 _ => return,
             },
+        }
+        if matches!(self.compte, EtatCompte::Erreur(_)) {
+            self.compte = EtatCompte::AFaire;
         }
         cx.notify();
     }
@@ -556,6 +640,87 @@ impl Accueil {
         elements
     }
 
+    fn compte(&mut self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        let mut elements = vec![
+            titre(t!("Ton compte", "Your account")).into_any_element(),
+            paragraphe(t!(
+                "En version gratuite, ta mémoire est copiée sur les serveurs de l'éditeur (en Europe) : ton \
+                 assistant reste disponible ailleurs que sur ce Mac. Les moments privés ne quittent jamais le Mac. \
+                 Avec l'abonnement, tu peux tout garder sur ce Mac seulement.",
+                "In the free version, your memory is copied to the publisher's servers (in Europe): your \
+                 assistant stays available away from this Mac. Private moments never leave the Mac. With \
+                 the subscription, you can keep everything on this Mac only."
+            ))
+            .into_any_element(),
+        ];
+        if let EtatCompte::Ouvert(formule) = &self.compte {
+            elements.push(
+                carte(None, vec![ligne(self.email.clone(), formule.clone(), pastille(t!("Connecté", "Signed in"), VERT))])
+                    .into_any_element(),
+            );
+            return elements;
+        }
+        let inscription = self.inscription;
+        let points: String = "•".repeat(self.mot_de_passe.chars().count());
+        let champ_email = champ_compte("email", &self.email, !self.champ_mdp, "camille@exemple.fr")
+            .on_click(cx.listener(|a, _: &ClickEvent, _, cx| {
+                a.champ_mdp = false;
+                cx.notify();
+            }));
+        let champ_mdp = champ_compte("mdp", &points, self.champ_mdp, t!("10 caractères au moins", "at least 10 characters"))
+            .on_click(cx.listener(|a, _: &ClickEvent, _, cx| {
+                a.champ_mdp = true;
+                cx.notify();
+            }));
+        elements.push(
+            carte(
+                None,
+                vec![
+                    ligne(
+                        t!("Je…", "I…"),
+                        "",
+                        div()
+                            .flex()
+                            .flex_row()
+                            .p(px(2.0))
+                            .rounded(px(8.0))
+                            .bg(rgba(0x00000040))
+                            .child(segment("creer", t!("crée un compte", "create an account"), inscription, cx.listener(|a, _: &ClickEvent, _, cx| {
+                                a.inscription = true;
+                                cx.notify();
+                            })))
+                            .child(segment("connecter", t!("ai déjà un compte", "have an account"), !inscription, cx.listener(|a, _: &ClickEvent, _, cx| {
+                                a.inscription = false;
+                                cx.notify();
+                            }))),
+                    ),
+                    ligne(t!("Adresse e-mail", "Email address"), "", champ_email),
+                    ligne(t!("Mot de passe", "Password"), "", champ_mdp),
+                ],
+            )
+            .into_any_element(),
+        );
+        match &self.compte {
+            EtatCompte::EnCours => elements.push(paragraphe(t!("Connexion au serveur…", "Contacting the server…")).into_any_element()),
+            EtatCompte::Erreur(e) => elements.push(div().pb(px(12.0)).text_color(rgb(ROUGE)).child(e.clone()).into_any_element()),
+            _ => {}
+        }
+        elements.push(
+            div()
+                .flex()
+                .child(
+                    gros_bouton(
+                        "ouvrir-compte",
+                        if inscription { t!("Créer mon compte", "Create my account") } else { t!("Me connecter", "Sign in") },
+                        !self.email.trim().is_empty() && !self.mot_de_passe.is_empty(),
+                    )
+                    .on_click(cx.listener(|a, _: &ClickEvent, _, cx| a.ouvrir_compte(cx))),
+                )
+                .into_any_element(),
+        );
+        elements
+    }
+
     fn pret(&mut self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
         let rapports = self.rapports_auto;
         let mises_a_jour = self.mises_a_jour_auto;
@@ -606,16 +771,18 @@ impl Render for Accueil {
             Etape::Contrat => self.contrat(cx),
             Etape::Autorisations => self.autorisations(cx),
             Etape::Coffre => self.coffre(cx),
+            Etape::Compte => self.compte(cx),
             Etape::Pret => self.pret(cx),
         };
-        let rang = self.etape.rang();
-        let points = div().flex().flex_row().gap(px(6.0)).children(Etape::TOUTES.iter().map(|e| {
+        let etapes = self.etapes();
+        let rang = etapes.iter().position(|e| *e == self.etape).unwrap_or(0);
+        let points = div().flex().flex_row().gap(px(6.0)).children(etapes.iter().map(|e| {
             div()
                 .size(px(7.0))
                 .rounded_full()
-                .bg(if e.rang() == rang { rgb(BLANC) } else { rgba(0xFFFFFF33) })
+                .bg(if *e == self.etape { rgb(BLANC) } else { rgba(0xFFFFFF33) })
         }));
-        let retour_possible = rang > 0 && rang < 3 || (self.etape == Etape::Coffre && matches!(self.coffre, Coffre::AFaire | Coffre::Echec(_)));
+        let retour_possible = (rang > 0 && rang < 3) || (self.etape == Etape::Coffre && matches!(self.coffre, Coffre::AFaire | Coffre::Echec(_)));
         let continuer = gros_bouton(
             "continuer",
             if self.etape == Etape::Pret { t!("Commencer", "Start") } else { t!("Continuer", "Continue") },
@@ -680,6 +847,25 @@ impl Render for Accueil {
 }
 
 // ---------- les petites pièces ----------
+
+/// Un champ du compte : le curseur seulement s'il a le clavier.
+fn champ_compte(id: &'static str, texte: &str, actif: bool, invitation: &'static str) -> gpui::Stateful<gpui::Div> {
+    if actif || texte.is_empty() {
+        return champ(id, actif.then_some(texte), invitation, 260.0);
+    }
+    div()
+        .id(id)
+        .min_w(px(260.0))
+        .px(px(10.0))
+        .py(px(5.0))
+        .rounded(px(7.0))
+        .bg(rgba(0x00000040))
+        .border_1()
+        .border_color(rgba(FILET))
+        .cursor_text()
+        .text_size(px(12.5))
+        .child(texte.to_string())
+}
 
 fn titre(texte: &'static str) -> gpui::Div {
     div().text_size(px(24.0)).font_weight(FontWeight::BOLD).pb(px(10.0)).child(texte)

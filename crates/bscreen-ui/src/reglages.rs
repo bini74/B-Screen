@@ -75,8 +75,24 @@ pub struct EtatReglages {
     /// Les autorisations de macOS : (nom, à quoi elle sert, accordée, refusée).
     pub autorisations: Vec<(String, String, bool, bool)>,
     pub version: String,
+    /// Le compte sur le serveur ; `None` : cette version n'a pas de serveur.
+    pub compte: Option<CompteUi>,
     /// La commande qui branche la mémoire dans Claude Code.
     pub commande_mcp: String,
+}
+
+/// Le compte, tel que la fenêtre le montre.
+#[derive(Clone, Debug, Default)]
+pub struct CompteUi {
+    /// L'adresse du compte connecté (aucune : pas connecté).
+    pub email: Option<String>,
+    /// « Formule gratuite », « Abonnement ».
+    pub formule: String,
+    pub payante: bool,
+    pub stockage_local: bool,
+    /// « Copiée jusqu'au 28/11 à 19:47 », « Tout reste sur ce Mac »…
+    pub copie: String,
+    pub erreur: Option<String>,
 }
 
 /// Une correction retenue par Ask.
@@ -141,6 +157,15 @@ pub trait SourceReglages: Send + Sync {
     /// « Rechercher une mise à jour » ; faux si cette version ne sait pas se mettre à jour.
     fn verifier_mises_a_jour(&self) -> bool {
         false
+    }
+    /// Crée le compte ou s'y connecte (lent : hors du fil principal).
+    fn ouvrir_compte(&self, _inscription: bool, _email: &str, _mot_de_passe: &str) -> Result<(), String> {
+        Err("pas de serveur".into())
+    }
+    fn deconnecter(&self) {}
+    /// Tout garder sur ce Mac (abonnement seulement).
+    fn stockage_local(&self, _actif: bool) -> Result<(), String> {
+        Err("pas de serveur".into())
     }
 }
 
@@ -307,6 +332,9 @@ enum Saisie {
     Site(String),
     /// Ce qui s'est passé, pour un rapport de bug.
     Probleme(String),
+    /// Le compte : l'adresse, puis le mot de passe.
+    Email(String),
+    MotDePasse(String),
 }
 
 pub struct FenetreReglages {
@@ -330,6 +358,10 @@ pub struct FenetreReglages {
     rapport: Option<std::path::PathBuf>,
     /// Ce que la personne a écrit du problème (gardé quand le champ perd le clavier).
     description_probleme: String,
+    /// Le compte : l'adresse tapée, créer (vrai) ou se connecter, une ouverture en cours.
+    compte_email: String,
+    compte_inscription: bool,
+    compte_en_cours: bool,
     _rafraichir: Task<()>,
 }
 
@@ -386,6 +418,9 @@ impl FenetreReglages {
             rapport_il_y_a: 0,
             rapport: None,
             description_probleme: String::new(),
+            compte_email: String::new(),
+            compte_inscription: false,
+            compte_en_cours: false,
             _rafraichir: rafraichir,
         }
     }
@@ -457,7 +492,7 @@ impl FenetreReglages {
             }
             return;
         }
-        let longueur_max = if matches!(self.saisie, Some(Saisie::Probleme(_))) { 400 } else { 40 };
+        let longueur_max = if matches!(self.saisie, Some(Saisie::Probleme(_))) { 400 } else if matches!(self.saisie, Some(Saisie::Email(_) | Saisie::MotDePasse(_))) { 120 } else { 40 };
         let Some(saisie) = self.saisie.as_mut() else { return };
         if let Saisie::Raccourci(quel) = *saisie {
             // Les touches seules de modification n'arrivent pas ici : on attend la touche finale.
@@ -503,7 +538,22 @@ impl FenetreReglages {
                 cx.notify();
                 return;
             }
-            Saisie::Mot(t) | Saisie::Nom(_, t) | Saisie::Site(t) | Saisie::SiteCache(t) | Saisie::Probleme(t) => t,
+            Saisie::Email(t) if touche.key == "enter" => {
+                self.compte_email = std::mem::take(t);
+                self.saisie = Some(Saisie::MotDePasse(String::new()));
+                cx.stop_propagation();
+                cx.notify();
+                return;
+            }
+            Saisie::MotDePasse(t) if touche.key == "enter" => {
+                let mot_de_passe = std::mem::take(t);
+                self.saisie = None;
+                self.ouvrir_compte(mot_de_passe, cx);
+                cx.stop_propagation();
+                cx.notify();
+                return;
+            }
+            Saisie::Mot(t) | Saisie::Nom(_, t) | Saisie::Site(t) | Saisie::SiteCache(t) | Saisie::Probleme(t) | Saisie::Email(t) | Saisie::MotDePasse(t) => t,
             Saisie::Raccourci(_) => return,
         };
         match touche.key.as_str() {
@@ -569,6 +619,120 @@ impl FenetreReglages {
         }
         cx.stop_propagation();
         cx.notify();
+    }
+
+    fn ouvrir_compte(&mut self, mot_de_passe: String, cx: &mut Context<Self>) {
+        if self.compte_en_cours || self.compte_email.trim().is_empty() || mot_de_passe.is_empty() {
+            return;
+        }
+        self.compte_en_cours = true;
+        let (source, inscription, email) = (Arc::clone(&self.source), self.compte_inscription, self.compte_email.clone());
+        let travail = cx.background_executor().spawn(async move { source.ouvrir_compte(inscription, &email, &mot_de_passe) });
+        cx.spawn(async move |vue, cx| {
+            let resultat = travail.await;
+            let _ = vue.update(cx, |f, cx| {
+                f.compte_en_cours = false;
+                match resultat {
+                    Ok(()) => f.annoncer(bscreen_core::t!("Compte connecté", "Account signed in"), cx),
+                    Err(e) => f.annoncer(e, cx),
+                }
+                f.etat = f.source.etat();
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Le compte : se connecter, ou (connecté) la formule, tout garder sur ce Mac, la copie.
+    fn carte_compte(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        use bscreen_core::t;
+        let Some(c) = self.etat.compte.clone() else { return div().into_any_element() };
+        let lignes = if let Some(email) = &c.email {
+            let local = c.stockage_local;
+            vec![
+                ligne(
+                    email.clone(),
+                    c.formule.clone(),
+                    bouton("deconnexion", t!("Se déconnecter", "Sign out")).on_click(cx.listener(|f, _: &ClickEvent, _, cx| {
+                        f.source.deconnecter();
+                        f.etat = f.source.etat();
+                        cx.notify();
+                    })),
+                )
+                .into_any_element(),
+                ligne(
+                    t!("Tout garder sur ce Mac", "Keep everything on this Mac"),
+                    if c.payante {
+                        t!("Rien n'est copié sur le serveur", "Nothing is copied to the server")
+                    } else {
+                        t!("Réservé à l'abonnement : en formule gratuite, la mémoire est copiée sur le serveur", "Subscription only: on the free plan, the memory is copied to the server")
+                    },
+                    interrupteur("stockage-local", local, c.payante, cx.listener(move |f, _: &ClickEvent, _, cx| {
+                        if let Err(e) = f.source.stockage_local(!local) {
+                            f.annoncer(e, cx);
+                        }
+                        f.etat = f.source.etat();
+                        cx.notify();
+                    })),
+                )
+                .into_any_element(),
+                ligne(
+                    t!("Copie sur le serveur", "Copy on the server"),
+                    c.erreur.clone().unwrap_or_else(|| c.copie.clone()),
+                    div(),
+                )
+                .into_any_element(),
+            ]
+        } else {
+            let inscription = self.compte_inscription;
+            let email = match &self.saisie {
+                Some(Saisie::Email(t)) => Some(t.clone()),
+                _ => None,
+            };
+            let mdp = match &self.saisie {
+                Some(Saisie::MotDePasse(t)) => Some("•".repeat(t.chars().count())),
+                _ => None,
+            };
+            let deja = self.compte_email.clone();
+            vec![
+                ligne(
+                    t!("Compte B-Screen", "B-Screen account"),
+                    if self.compte_en_cours { t!("Connexion au serveur…", "Contacting the server…") } else { t!("Pas connecté : rien n'est copié", "Not signed in: nothing is copied") },
+                    div()
+                        .flex()
+                        .flex_row()
+                        .p(px(2.0))
+                        .rounded(px(8.0))
+                        .bg(rgba(0x0000002E))
+                        .child(segment("se-connecter", t!("Se connecter", "Sign in"), !inscription, cx.listener(|f, _: &ClickEvent, _, cx| {
+                            f.compte_inscription = false;
+                            cx.notify();
+                        })))
+                        .child(segment("creer-compte", t!("Créer un compte", "Create account"), inscription, cx.listener(|f, _: &ClickEvent, _, cx| {
+                            f.compte_inscription = true;
+                            cx.notify();
+                        }))),
+                )
+                .into_any_element(),
+                ligne_libre(
+                    champ("compte-email", email.as_deref().or((!deja.is_empty()).then_some(deja.as_str())), t!("Adresse e-mail", "Email address"), 220.0)
+                        .on_click(cx.listener(|f, _: &ClickEvent, _, cx| {
+                            f.saisie = Some(Saisie::Email(f.compte_email.clone()));
+                            cx.notify();
+                        })),
+                    champ("compte-mdp", mdp.as_deref(), t!("Mot de passe, puis Entrée", "Password, then Return"), 220.0)
+                        .on_click(cx.listener(|f, _: &ClickEvent, _, cx| {
+                            if let Some(Saisie::Email(t)) = f.saisie.take() {
+                                f.compte_email = t;
+                            }
+                            f.saisie = Some(Saisie::MotDePasse(String::new()));
+                            cx.notify();
+                        })),
+                )
+                .into_any_element(),
+            ]
+        };
+        carte(Some(t!("Compte", "Account")), lignes).into_any_element()
     }
 
     /// Aide : signaler un problème (rapport relu avant l'envoi), rapports de plantage, mises à jour.
@@ -869,7 +1033,9 @@ impl FenetreReglages {
             })
             .collect();
         let aide = self.carte_aide(&r, cx);
+        let compte = self.carte_compte(cx);
         vec![
+            compte,
             carte(None, lignes).into_any_element(),
             carte(Some(bscreen_core::t!("Autorisations", "Permissions")), autorisations).into_any_element(),
             aide,

@@ -84,6 +84,8 @@ fn demarrer(cx: &mut App) {
     bscreen_macos::sens::demarrer();
     // Recherche dans les images : une image par scène, regardée en fond, et questions.
     bscreen_macos::images::demarrer_avec(true);
+    // La copie de la mémoire sur le serveur (formule gratuite, ou abonnement qui copie).
+    bscreen_macos::synchro::demarrer();
     // Mises à jour automatiques (Sparkle), si cette version sait où les chercher.
     if let Err(e) = bscreen_macos::mises_a_jour::demarrer(bscreen_macos::barre::reglages().mises_a_jour_auto) {
         tracing::warn!(%e, "mises à jour");
@@ -955,6 +957,39 @@ fn arret_propre_sur_signal() {
 }
 
 /// Ce dont la fenêtre de réglages a besoin, pris dans la couche macOS.
+/// Le compte pour la fenêtre de réglages.
+fn compte_ui() -> reglages::CompteUi {
+    use bscreen_core::synchro::Formule;
+    let e = bscreen_macos::synchro::etat();
+    let copie = if !e.copie() {
+        bscreen_core::t!("Tout reste sur ce Mac", "Everything stays on this Mac").to_string()
+    } else if e.jusqu_ms > 0 {
+        let quand = chrono::TimeZone::timestamp_millis_opt(&chrono::Local, e.jusqu_ms)
+            .single()
+            .map(|d| d.format("%d/%m %H:%M").to_string())
+            .unwrap_or_default();
+        bscreen_core::tf!("Copiée jusqu'au {quand} (ce qui a plus de 30 min)", "Copied up to {quand} (anything older than 30 min)")
+    } else {
+        bscreen_core::t!("La première copie commence dans quelques minutes", "The first copy starts in a few minutes").to_string()
+    };
+    reglages::CompteUi {
+        email: e.connecte().then(|| e.email.clone()),
+        formule: e.formule.as_ref().map(|f| nom_formule(f).to_string()).unwrap_or_default(),
+        payante: e.formule == Some(Formule::Payante),
+        stockage_local: e.stockage_local,
+        copie,
+        erreur: e.erreur.clone(),
+    }
+}
+
+/// « Formule gratuite » / « Subscription ».
+fn nom_formule(formule: &bscreen_core::synchro::Formule) -> &'static str {
+    match formule {
+        bscreen_core::synchro::Formule::Gratuite => bscreen_core::t!("Formule gratuite", "Free plan"),
+        bscreen_core::synchro::Formule::Payante => bscreen_core::t!("Abonnement", "Subscription"),
+    }
+}
+
 /// Ce dont l'accueil a besoin : réglages, contrat, autorisations, coffre chiffré.
 struct SourceAccueilMac;
 
@@ -1001,6 +1036,20 @@ impl SourceAccueil for SourceAccueilMac {
         bscreen_macos::coffre::creer().map_err(|e| e.to_string())
     }
 
+    fn serveur(&self) -> bool {
+        bscreen_macos::synchro::adresse().is_some()
+    }
+
+    fn ouvrir_compte(&self, inscription: bool, email: &str, mot_de_passe: &str) -> Result<String, String> {
+        let compte = if inscription {
+            bscreen_macos::synchro::inscrire(email, mot_de_passe)
+        } else {
+            bscreen_macos::synchro::connecter(email, mot_de_passe)
+        }
+        .map_err(|e| e.to_string())?;
+        Ok(nom_formule(&compte.formule).to_string())
+    }
+
     fn icone_app(&self, identifiant: &str) -> Option<ImageBgra> {
         SourceReglagesMac.icone_app(identifiant)
     }
@@ -1038,6 +1087,10 @@ impl SourceAccueil for SourceAccueilEssai {
 
     fn creer_coffre(&self) -> Result<String, String> {
         Err("essai".to_string())
+    }
+
+    fn serveur(&self) -> bool {
+        true
     }
 
     fn icone_app(&self, identifiant: &str) -> Option<ImageBgra> {
@@ -1169,6 +1222,7 @@ impl SourceReglages for SourceReglagesMac {
                 .collect(),
             version: bscreen_core::tf!("version {}", "version {}", bscreen_core::VERSION),
             commande_mcp: format!("claude mcp add b-screen -- {binaire} mcp"),
+            compte: bscreen_macos::synchro::adresse().map(|_| compte_ui()),
             reglages,
         }
     }
@@ -1286,6 +1340,20 @@ impl SourceReglages for SourceReglagesMac {
 
     fn verifier_mises_a_jour(&self) -> bool {
         bscreen_macos::mises_a_jour::verifier_maintenant()
+    }
+
+    fn ouvrir_compte(&self, inscription: bool, email: &str, mot_de_passe: &str) -> Result<(), String> {
+        SourceAccueilMac.ouvrir_compte(inscription, email, mot_de_passe).map(|_| ())
+    }
+
+    fn deconnecter(&self) {
+        if let Err(e) = bscreen_macos::synchro::deconnecter() {
+            tracing::warn!(%e, "déconnexion");
+        }
+    }
+
+    fn stockage_local(&self, actif: bool) -> Result<(), String> {
+        bscreen_macos::synchro::changer_stockage_local(actif).map(|_| ()).map_err(|e| e.to_string())
     }
 }
 

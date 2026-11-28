@@ -25,7 +25,7 @@ pub const PASSAGES_PAR_LECTURE: usize = 40;
 /// En dessous, la version explicite n'est pas gardée.
 pub const CONFIANCE_MIN: f32 = 0.6;
 
-pub const CONSIGNES: &str = "Tu relis une conversation enregistrée par B-Screen (la mémoire du Mac de Julien) pour \
+pub const CONSIGNES: &str = "Tu relis une conversation enregistrée par B-Screen (la mémoire du Mac de {PRENOM}) pour \
 retrouver de quoi parlent ses phrases floues. Une phrase floue désigne une chose, un lieu ou une personne par un mot \
 qui ne se comprend pas seul : il, elle, ça, le truc, le machin, là-bas, celui-là, lui… Pour chaque phrase floue de \
 L'ÉCHANGE (lignes numérotées), écris une version explicite qui se comprend seule, sans l'échange : elle commence par \

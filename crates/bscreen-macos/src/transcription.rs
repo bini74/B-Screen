@@ -56,11 +56,21 @@ pub struct Transcripteur {
 
 impl Transcripteur {
     pub fn nouveau() -> Result<Self> {
-        let locale = NSLocale::initWithLocaleIdentifier(NSLocale::alloc(), &NSString::from_str("fr-FR"));
+        // Les voix dans la langue de l'interface : le français, ou la langue anglaise du Mac
+        // (« en-GB », « en-US »…).
+        let mac = crate::vivants::langue_du_mac();
+        let code = if !bscreen_core::langue::anglais() {
+            "fr-FR".to_string()
+        } else if mac.starts_with("en") {
+            mac
+        } else {
+            "en-US".to_string()
+        };
+        let locale = NSLocale::initWithLocaleIdentifier(NSLocale::alloc(), &NSString::from_str(&code));
         let reconnaisseur = unsafe { SFSpeechRecognizer::initWithLocale(SFSpeechRecognizer::alloc(), &locale) }
-            .ok_or_else(|| anyhow!("reconnaissance vocale en français indisponible"))?;
+            .ok_or_else(|| anyhow!("reconnaissance vocale indisponible pour {code}"))?;
         if !unsafe { reconnaisseur.supportsOnDeviceRecognition() } {
-            bail!("la reconnaissance en français sur le Mac n'est pas installée (Réglages › Clavier › Dictée)");
+            bail!("la reconnaissance sur le Mac n'est pas installée pour {code} (Réglages › Clavier › Dictée)");
         }
         // Les réponses arrivent sur une file à part, pas sur le fil principal (l'interface).
         let file = NSOperationQueue::new();

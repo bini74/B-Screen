@@ -72,10 +72,10 @@ pub struct Moment {
     pub quand: String,
 }
 
-const INSTRUCTIONS: &str = "Mémoire de l'écran et des voix de Julien, enregistrée par B-Screen sur son Mac \
+const INSTRUCTIONS: &str = "Mémoire de l'écran et des voix de {PRENOM}, enregistrée par B-Screen sur son Mac \
 (lecture seule). Outils : `chercher` (un mot ou une phrase vus à l'écran ou dits), `activite` (apps, fenêtres et \
 pages d'une période), `voix` (ce qui a été dit, avec qui parlait, éventuellement par une personne), \
-`recherches` (ce que Julien a tapé dans Google, YouTube… : utile pour « le … que je cherchais »), `ecran` (le texte \
+`recherches` (ce que {PRENOM} a tapé dans Google, YouTube… : utile pour « le … que je cherchais »), `ecran` (le texte \
 affiché à un instant), `chercher_dans_les_images` (ce qui se voyait sans être écrit : une photo, un objet, une couleur). \
 Heures locales. Les moments en navigation privée ne sont jamais donnés ; les secrets sont masqués (••••••).";
 
@@ -550,7 +550,9 @@ pub fn voix_de(base: &Base, debut: i64, fin: i64, personne: Option<&str>) -> Str
         if let Some(cherchee) = personne.as_deref()
             && !plier(&qui).contains(cherchee.trim())
             && !p.locuteur.as_deref().is_some_and(|nom| plier(nom).contains(cherchee.trim()))
-            && !(p.moi && ["toi", "moi", "julien", "je"].contains(&cherchee.trim()))
+            && !(p.moi
+                && (["toi", "moi", "je", "me", "you", "i"].contains(&cherchee.trim())
+                    || plier(&bscreen_core::langue::prenom()) == cherchee.trim()))
         {
             continue;
         }
@@ -723,7 +725,7 @@ impl Memoire {
 
     #[tool(description = "Les échanges avec une personne pendant une période (7 derniers jours par défaut) : \
         ce qui a été dit des deux côtés chaque fois qu'on entend sa voix (au téléphone en haut-parleur, à côté \
-        de Julien, en appel sur le Mac), et ses messages écrits (Messages, WhatsApp…) avec qui a écrit quoi. \
+        de la personne, en appel sur le Mac), et ses messages écrits (Messages, WhatsApp…) avec qui a écrit quoi. \
         `personne` : le nom de sa voix ou de sa conversation.")]
     async fn echanges(&self, Parameters(p): Parameters<AvecQui>) -> String {
         let (debut, fin) = match (p.debut.as_deref(), p.fin.as_deref()) {
@@ -751,7 +753,7 @@ impl Memoire {
         })
     }
 
-    #[tool(description = "Ce que Julien a tapé dans Google, YouTube, Wikipédia, Amazon… pendant une période \
+    #[tool(description = "Ce que la personne a tapé dans Google, YouTube, Wikipédia, Amazon… pendant une période \
         (pratique pour retrouver « le … que je cherchais »).")]
     async fn recherches(&self, Parameters(p): Parameters<Periode>) -> String {
         match bornes(&p) {
@@ -774,7 +776,7 @@ impl ServerHandler for Memoire {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("b-screen", env!("CARGO_PKG_VERSION")))
-            .with_instructions(INSTRUCTIONS)
+            .with_instructions(INSTRUCTIONS.replace("{PRENOM}", &bscreen_core::langue::prenom()))
     }
 }
 
@@ -886,6 +888,7 @@ mod tests {
         let passages = base.voix_entre(0, 10_000).unwrap();
         base.noter_transcription(passages.iter().find(|p| p.id == v).unwrap(), "on lance demain", "[]", "essai")
             .unwrap();
+        bscreen_core::langue::fixer_prenom("Julien");
         for qui in ["toi", "Julien", "bini"] {
             let r = voix_de(&base, 0, 10_000, Some(qui));
             assert!(r.contains("Toi : « on lance demain »") && !r.contains("Camille"), "{qui} : {r}");

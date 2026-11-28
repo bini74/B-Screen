@@ -6,6 +6,7 @@
 pub mod chemins;
 pub mod image;
 pub mod index_compact;
+pub mod langue;
 pub mod masquage;
 pub mod reglages;
 pub mod reponse;

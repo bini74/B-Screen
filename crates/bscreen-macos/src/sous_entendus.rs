@@ -34,7 +34,7 @@ pub fn relire(base: &Base, maintenant_ms: i64, limite: usize, propice: &dyn Fn()
         let mut trouvees = Vec::new();
         for morceau in echange.chunks(PASSAGES_PAR_LECTURE) {
             let matiere = sous_entendus::matiere(base, morceau);
-            let reponse = ollama::discuter(CONSIGNES, &matiere, &schema)?;
+            let reponse = ollama::discuter(&CONSIGNES.replace("{PRENOM}", &bscreen_core::langue::prenom()), &matiere, &schema)?;
             for (i, texte, confiance) in sous_entendus::lire_reponse(&reponse, morceau) {
                 trouvees.push((morceau[i].clone(), texte, confiance));
             }

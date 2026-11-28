@@ -56,12 +56,19 @@ fn garder(plages: &mut Vec<Plage>, debut_ms: i64, fin_ms: i64, images: usize) {
 }
 
 /// Les consignes du modèle qui résume (réponse en JSON : titre et résumé).
-pub const CONSIGNES: &str = "Tu résumes un épisode de la journée de Julien, à partir de ce que B-Screen a vu sur son \
+/// Les consignes, avec le prénom de la personne et la langue de l'interface.
+pub fn consignes() -> String {
+    CONSIGNES
+        .replace("{PRENOM}", &bscreen_core::langue::prenom())
+        .replace("{LANGUE}", bscreen_core::t!("français", "anglais"))
+}
+
+pub const CONSIGNES: &str = "Tu résumes un épisode de la journée de {PRENOM}, à partir de ce que B-Screen a vu sur son \
 écran et entendu sur son Mac. Réponds en JSON : {\"titre\": \"…\", \"resume\": \"…\"}. Le titre : 3 à 8 mots, ce qu'il \
-faisait. Le résumé : 2 à 4 phrases en français, concrètes : les apps, sites, documents et sujets, les noms propres \
-importants. La voix de Julien s'appelle « Toi » (micro). « vidéo (son du Mac) » : le son d'une vidéo, d'un film ou \
-de musique ; ce qui y est dit est son contenu, pas une conversation de Julien. « (appel) » : la personne au bout du \
-fil d'un appel sur le Mac. Une voix nommée au micro (« Camille ») parlait près de Julien, ou au téléphone en \
+faisait. Le résumé : 2 à 4 phrases en {LANGUE}, concrètes : les apps, sites, documents et sujets, les noms propres \
+importants. La voix de {PRENOM} s'appelle « Toi » (micro). « vidéo (son du Mac) » : le son d'une vidéo, d'un film ou \
+de musique ; ce qui y est dit est son contenu, pas une conversation de {PRENOM}. « (appel) » : la personne au bout du \
+fil d'un appel sur le Mac. Une voix nommée au micro (« Camille ») parlait près de {PRENOM}, ou au téléphone en \
 haut-parleur. « voix pas reconnue » : quelqu'un dont la voix n'a pas été reconnue avec certitude. N'invente rien : \
 seulement ce que montre le texte.";
 

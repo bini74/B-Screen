@@ -107,7 +107,7 @@ pub fn resumer(limite: usize, toujours: bool) -> Result<usize> {
             let effacements = crate::effacement::EFFACEMENTS.load(Ordering::SeqCst);
             let debut = Instant::now();
             let matiere = episodes::matiere(&base, plage);
-            let reponse = ollama::discuter(episodes::CONSIGNES, &matiere, &schema)?;
+            let reponse = ollama::discuter(&episodes::consignes(), &matiere, &schema)?;
             let Some((titre, resume)) = episodes::lire_reponse(&reponse) else {
                 tracing::warn!(debut = %lisible(plage.debut_ms), "résumé illisible : épisode laissé pour la prochaine fois");
                 continue;

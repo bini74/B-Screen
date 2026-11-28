@@ -128,7 +128,7 @@ pub fn section(base: &Base, max: usize) -> Option<String> {
     if corrections.is_empty() {
         return None;
     }
-    let mut texte = String::from("## Corrections de Julien (elles priment sur tout le reste)\n");
+    let mut texte = format!("## Corrections de {} (elles priment sur tout le reste)\n", bscreen_core::langue::prenom());
     for c in corrections {
         let ligne = format!("• {} (corrigé le {})\n", c.texte, lisible(c.cree_ms).get(..10).unwrap_or_default());
         if texte.chars().count() + ligne.chars().count() > max {
@@ -189,10 +189,10 @@ mod tests {
         base.ajouter_correction(1_000, "Le dîner était mardi.", None).unwrap();
         base.ajouter_correction(2_000, "Camille est son associé.", None).unwrap();
         let texte = section(&base, 1_000).unwrap();
-        assert!(texte.starts_with("## Corrections de Julien"));
+        assert!(texte.starts_with("## Corrections de "));
         assert!(texte.find("Camille").unwrap() < texte.find("dîner").unwrap(), "{texte}");
         // Faute de place : la plus récente seulement.
-        let court = section(&base, 115).unwrap();
+        let court = section(&base, 122).unwrap();
         assert!(court.contains("Camille") && !court.contains("dîner"), "{court}");
     }
 }

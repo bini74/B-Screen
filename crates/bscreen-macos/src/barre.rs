@@ -457,6 +457,11 @@ impl Barre {
             Changement::ExclureSite(_) | Changement::ReinclureSite(_) => {
                 tracing::info!(sites = self.reglages.sites_exclus.len(), "sites exclus changés")
             }
+            Changement::Langue(_)
+            | Changement::Prenom(_)
+            | Changement::AccueilFait(_)
+            | Changement::RapportsAuto(_)
+            | Changement::MisesAJourAuto(_) => tracing::info!(?changement, "réglage changé"),
         }
         crate::vivants::appliquer(&self.reglages);
         self.rafraichir();

@@ -32,6 +32,35 @@ pub fn appliquer(r: &Reglages) {
     TRAVAIL_NUIT.store(r.travail_nuit, Relaxed);
     TEXTE_CACHE.store(r.texte_cache, Relaxed);
     *SITES_EXCLUS.lock().unwrap_or_else(|e| e.into_inner()) = r.sites_exclus.clone();
+    bscreen_core::langue::fixer(&r.langue, &langue_du_mac());
+    bscreen_core::langue::fixer_prenom(&if r.prenom.trim().is_empty() {
+        bscreen_core::langue::premier_mot(&nom_du_compte())
+    } else {
+        r.prenom.clone()
+    });
+}
+
+/// La langue préférée du Mac (« fr-FR », « en-US »…).
+pub fn langue_du_mac() -> String {
+    objc2_foundation::NSLocale::preferredLanguages()
+        .firstObject()
+        .map(|l| l.to_string())
+        .unwrap_or_default()
+}
+
+/// Le nom complet du compte macOS (« Camille Martin »), lu une fois.
+pub fn nom_du_compte() -> String {
+    static NOM: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    NOM.get_or_init(|| {
+        std::process::Command::new("/usr/bin/id")
+            .arg("-F")
+            .output()
+            .ok()
+            .filter(|s| s.status.success())
+            .map(|s| String::from_utf8_lossy(&s.stdout).trim().to_string())
+            .unwrap_or_default()
+    })
+    .clone()
 }
 
 /// Cette adresse est-elle sur un site jamais enregistré ?

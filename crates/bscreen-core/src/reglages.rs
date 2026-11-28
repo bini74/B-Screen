@@ -73,6 +73,16 @@ pub struct Reglages {
     pub page_web_nom: String,
     pub page_web_proxy: String,
     pub page_web_comptes: Vec<String>,
+    /// Langue de l'interface : « fr », « en », ou vide (celle du Mac).
+    pub langue: String,
+    /// Prénom donné à Ask et aux résumés ; vide : celui du compte macOS.
+    pub prenom: String,
+    /// Version du contrat d'utilisation acceptée à l'accueil (0 : accueil jamais fait).
+    pub accueil_fait: u32,
+    /// Envoyer les rapports de plantage sans demander (sinon : demandé au lancement suivant).
+    pub rapports_auto: bool,
+    /// Installer les mises à jour sans demander (sinon : proposées).
+    pub mises_a_jour_auto: bool,
 }
 
 impl Default for Reglages {
@@ -111,6 +121,11 @@ impl Default for Reglages {
             page_web_nom: String::new(),
             page_web_proxy: String::new(),
             page_web_comptes: Vec::new(),
+            langue: String::new(),
+            prenom: String::new(),
+            accueil_fait: 0,
+            rapports_auto: false,
+            mises_a_jour_auto: true,
         }
     }
 }
@@ -221,6 +236,13 @@ pub enum Changement {
     TexteCache(bool),
     CacherSite(String),
     MontrerSite(String),
+    /// « fr », « en » ou vide (la langue du Mac).
+    Langue(String),
+    Prenom(String),
+    /// Le contrat d'utilisation de cette version est accepté (l'accueil est fait).
+    AccueilFait(u32),
+    RapportsAuto(bool),
+    MisesAJourAuto(bool),
 }
 
 impl Reglages {
@@ -260,6 +282,11 @@ impl Reglages {
                 }
             }
             Changement::MontrerSite(site) => self.sites_caches.retain(|s| s != site),
+            Changement::Langue(l) => self.langue = l.clone(),
+            Changement::Prenom(p) => self.prenom = p.trim().to_string(),
+            Changement::AccueilFait(v) => self.accueil_fait = *v,
+            Changement::RapportsAuto(oui) => self.rapports_auto = *oui,
+            Changement::MisesAJourAuto(oui) => self.mises_a_jour_auto = *oui,
             Changement::Conservation(jours) => self.conservation_jours = *jours,
             Changement::Micro(oui) => self.micro = *oui,
             Changement::SonDuMac(oui) => self.son_du_mac = *oui,
@@ -375,6 +402,11 @@ mod tests {
             page_web_nom: "bscreen.exemple.fr".into(),
             page_web_proxy: "proxy.exemple.fr".into(),
             page_web_comptes: vec!["moi".into()],
+            langue: "en".into(),
+            prenom: "Camille".into(),
+            accueil_fait: 1,
+            rapports_auto: true,
+            mises_a_jour_auto: false,
         };
         r.enregistrer_dans(&fichier).unwrap();
         assert_eq!(Reglages::charger_depuis(&fichier), r);

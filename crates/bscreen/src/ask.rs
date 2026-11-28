@@ -19,52 +19,59 @@ const OUTILS: [&str; 8] =
     ["chercher", "chercher_par_le_sens", "chercher_dans_les_images", "activite", "voix", "echanges", "recherches", "ecran"];
 const PREFIXE: &str = "mcp__b-screen__";
 
-const CONSIGNES: &str = "Tu es Ask, l'assistant de B-Screen : la mémoire de l'écran et des voix de Julien, sur son Mac. \
+const CONSIGNES: &str = "Tu es Ask, l'assistant de B-Screen : la mémoire de l'écran et des voix de {PRENOM}, sur son Mac. \
 Tu réponds à sa question en t'appuyant seulement sur les outils b-screen, en lecture seule : chercher (le texte vu à \
 l'écran ou dit, par ses mots), chercher_par_le_sens (par l'idée, quand les mots exacts ne sont pas connus), activite \
 (les apps, fenêtres et pages d'une période), voix (ce qui a été dit, et par qui), echanges (avec une personne : la voix \
-des deux côtés et les messages écrits, avec qui a écrit quoi), recherches (ce que Julien a tapé dans \
+des deux côtés et les messages écrits, avec qui a écrit quoi), recherches (ce que {PRENOM} a tapé dans \
 Google, YouTube…), ecran (le texte affiché à un instant), chercher_dans_les_images (ce qui se voyait sans être écrit : \
-une photo, un objet, une couleur). Dans les outils, la voix de Julien s'appelle « Toi » \
-(personne : « toi ») ; « vidéo (son du Mac) » : le son d'une vidéo ou d'un film, pas une conversation de Julien ; \
+une photo, un objet, une couleur). Dans les outils, la voix de {PRENOM} s'appelle « Toi » \
+(personne : « toi ») ; « vidéo (son du Mac) » : le son d'une vidéo ou d'un film, pas une conversation de {PRENOM} ; \
 « (appel) » : la personne au bout du fil d'un appel sur le Mac ; une voix nommée au micro (« Camille ») parlait près \
-de Julien ou au téléphone en haut-parleur ; « voix pas reconnue » : pas sûr de qui parlait.
+de {PRENOM} ou au téléphone en haut-parleur ; « voix pas reconnue » : pas sûr de qui parlait.
 
 Avant la question, B-Screen te donne ce qu'il a déjà trouvé sur le Mac (période comprise, activité, voix, images qui \
 ressemblent à la question, textes proches par le sens, mots exacts). Réponds directement à partir de ce contexte ; n'appelle les outils que s'il manque \
 quelque chose d'important (un seul appel bien choisi vaut mieux que plusieurs).
 
 Règles :
-- Réponds en français, court et précis : quelques phrases, ou une petite liste avec des tirets.
+- Réponds dans la langue de la question (français ou anglais), court et précis : quelques phrases, ou une petite liste \
+avec des tirets. Quelle que soit la langue, garde tels quels les renvois [écran …] / [audio …] et le mot « Retenu : ».
 - Cite chaque fait avec son moment, au format [écran JJ/MM HH:MM] ou [audio JJ/MM HH:MM], avec l'heure donnée par les outils.
 - Si rien ne répond à la question, dis-le en une phrase et propose une autre piste.
-- Si Julien te corrige (« non, c'était mardi »), commence ta réponse par une ligne « Retenu : … » : le fait corrigé en \
+- Si {PRENOM} te corrige (« non, c'était mardi »), commence ta réponse par une ligne « Retenu : … » : le fait corrigé en \
 une phrase qui se comprend seule, avec la date (« Retenu : le dîner avec Camille était le mardi 17/11, pas le lundi \
 16/11. »). B-Screen le gardera pour les prochaines questions. Pas de « Retenu » s'il ne te corrige pas.
-- Les « Corrections de Julien » du contexte priment sur tout le reste.
+- Les « Corrections de {PRENOM} » du contexte priment sur tout le reste.
 - N'invente rien. Pas de titre, pas de tableau.";
 
 /// Le choix « Sur le Mac » : le modèle local (Ollama), sans Claude.
 pub const LOCAL: &str = "local";
 
-const CONSIGNES_LOCALES: &str = "Tu es Ask, l'assistant de B-Screen : la mémoire de l'écran et des voix de Julien, \
+const CONSIGNES_LOCALES: &str = "Tu es Ask, l'assistant de B-Screen : la mémoire de l'écran et des voix de {PRENOM}, \
 sur son Mac. B-Screen te donne ce qu'il a trouvé sur le Mac pour la question : période comprise, résumés des épisodes, \
 activité à l'écran, ce qui a été dit, images qui ressemblent à la question, textes proches par le sens. Tu n'as rien \
 d'autre : réponds seulement à partir \
-de ce contexte. La voix de Julien s'appelle « Toi » ; « vidéo (son du Mac) » : le son d'une vidéo ou d'un film, pas \
-une conversation de Julien ; « (appel) » : la personne au bout du fil d'un appel sur le Mac ; une voix nommée au \
-micro (« Camille ») parlait près de Julien ou au téléphone en haut-parleur ; « voix pas reconnue » : pas sûr de qui \
+de ce contexte. La voix de {PRENOM} s'appelle « Toi » ; « vidéo (son du Mac) » : le son d'une vidéo ou d'un film, pas \
+une conversation de {PRENOM} ; « (appel) » : la personne au bout du fil d'un appel sur le Mac ; une voix nommée au \
+micro (« Camille ») parlait près de {PRENOM} ou au téléphone en haut-parleur ; « voix pas reconnue » : pas sûr de qui \
 parlait.
 
 Règles :
-- Réponds en français, court et précis : quelques phrases, ou une petite liste avec des tirets.
+- Réponds dans la langue de la question (français ou anglais), court et précis : quelques phrases, ou une petite liste \
+avec des tirets. Quelle que soit la langue, garde tels quels les renvois [écran …] / [audio …] et le mot « Retenu : ».
 - Cite chaque fait avec son moment, au format [écran JJ/MM HH:MM] ou [audio JJ/MM HH:MM], avec l'heure du contexte.
 - Si le contexte ne répond pas à la question, dis-le en une phrase.
-- Si Julien te corrige (« non, c'était mardi »), commence ta réponse par une ligne « Retenu : … » : le fait corrigé en \
+- Si {PRENOM} te corrige (« non, c'était mardi »), commence ta réponse par une ligne « Retenu : … » : le fait corrigé en \
 une phrase qui se comprend seule, avec la date (« Retenu : le dîner avec Camille était le mardi 17/11, pas le lundi \
 16/11. »). B-Screen le gardera pour les prochaines questions. Pas de « Retenu » s'il ne te corrige pas.
-- Les « Corrections de Julien » du contexte priment sur tout le reste.
+- Les « Corrections de {PRENOM} » du contexte priment sur tout le reste.
 - N'invente rien. Pas de titre, pas de tableau.";
+
+/// Les consignes avec le prénom de la personne (réglages, sinon son compte macOS).
+fn avec_prenom(consignes: &str) -> String {
+    consignes.replace("{PRENOM}", &bscreen_core::langue::prenom())
+}
 
 /// Le modèle choisi pour Ask (`BSCREEN_ASK_MODELE` le remplace, pour les essais).
 fn modele_ask() -> String {
@@ -124,7 +131,7 @@ fn lancer_claude(modele: &str) -> Result<ClaudePret> {
         .arg("--include-partial-messages")
         .args(["--model", modele])
         .arg("--no-session-persistence")
-        .args(["--system-prompt", CONSIGNES])
+        .args(["--system-prompt", &avec_prenom(CONSIGNES)])
         // Aucun outil intégré (fichiers, commandes, web) ; seulement la mémoire, et seulement elle.
         .args(["--tools", ""])
         .arg("--mcp-config")
@@ -250,9 +257,10 @@ pub fn demander(question: &str, precedent: Option<(&str, &str)>, envoi: Box<dyn 
             }
         };
         // La conversation de ce Claude connaît déjà l'échange précédent : inutile de le répéter.
+        let prenom = bscreen_core::langue::prenom();
         let invite = match &precedent {
             Some((avant, reponse)) if claude.questions == 0 => format!(
-                "{date}\n\nQuestion précédente de Julien : {avant}\nTa réponse : {reponse}\n\n\
+                "{date}\n\nQuestion précédente de {prenom} : {avant}\nTa réponse : {reponse}\n\n\
                  Ce que B-Screen a trouvé sur le Mac pour la nouvelle question :\n{contexte}\n\n\
                  Nouvelle question (elle peut préciser ou corriger la précédente) : {question}"
             ),
@@ -261,7 +269,7 @@ pub fn demander(question: &str, precedent: Option<(&str, &str)>, envoi: Box<dyn 
                  Nouvelle question (elle peut préciser ou corriger la précédente) : {question}"
             ),
             None => format!(
-                "{date}\n\nCe que B-Screen a trouvé sur le Mac pour cette question :\n{contexte}\n\nQuestion de Julien : {question}"
+                "{date}\n\nCe que B-Screen a trouvé sur le Mac pour cette question :\n{contexte}\n\nQuestion de {prenom} : {question}"
             ),
         };
         if annule_fil.load(std::sync::atomic::Ordering::SeqCst) {
@@ -377,7 +385,7 @@ fn retenir_les_corrections(question: &str, envoi: Box<dyn Fn(Evenement) + Send>)
                     let maintenant = chrono::Local::now().timestamp_millis();
                     for fait in faits {
                         match base.ajouter_correction(maintenant, &fait, Some(&question)) {
-                            Ok(id) => tracing::info!(id, "correction de Julien retenue"),
+                            Ok(id) => tracing::info!(id, "correction retenue"),
                             Err(e) => tracing::warn!(%e, "correction pas retenue"),
                         }
                     }
@@ -435,7 +443,7 @@ fn demander_au_mac(question: &str, precedent: Option<(&str, &str)>, envoi: Box<d
             return;
         }
         let mut premier_mot = None;
-        let mut resultat = bscreen_macos::ollama::discuter_au_fil(CONSIGNES_LOCALES, &invite, &annule_fil, |morceau| {
+        let mut resultat = bscreen_macos::ollama::discuter_au_fil(&avec_prenom(CONSIGNES_LOCALES), &invite, &annule_fil, |morceau| {
             premier_mot.get_or_insert_with(|| debut.elapsed().as_secs_f64());
             envoi(Evenement::Morceau(morceau.to_string()));
         });
@@ -446,7 +454,7 @@ fn demander_au_mac(question: &str, precedent: Option<(&str, &str)>, envoi: Box<d
             && !annule_fil.load(std::sync::atomic::Ordering::SeqCst)
             && bscreen_macos::ollama::prechauffer().is_ok()
         {
-            resultat = bscreen_macos::ollama::discuter_au_fil(CONSIGNES_LOCALES, &invite, &annule_fil, |morceau| {
+            resultat = bscreen_macos::ollama::discuter_au_fil(&avec_prenom(CONSIGNES_LOCALES), &invite, &annule_fil, |morceau| {
                 premier_mot.get_or_insert_with(|| debut.elapsed().as_secs_f64());
                 envoi(Evenement::Morceau(morceau.to_string()));
             });
@@ -606,13 +614,14 @@ pub fn images_proches(base: &Base, vecteur: &[f32]) -> Option<Vec<(i64, f32)>> {
 /// Ce que reçoit le modèle local : la date, le contexte trouvé sur le Mac et la question (avec la
 /// question précédente et sa réponse, pour une question de suite).
 fn invite_locale(date: &str, precedent: Option<(&str, &str)>, contexte: &str, question: &str) -> String {
+    let prenom = bscreen_core::langue::prenom();
     match precedent {
         Some((avant, reponse)) => format!(
-            "{date}\n\nQuestion précédente de Julien : {avant}\nTa réponse : {reponse}\n\n\
+            "{date}\n\nQuestion précédente de {prenom} : {avant}\nTa réponse : {reponse}\n\n\
              Ce que B-Screen a trouvé sur le Mac pour la nouvelle question :\n{contexte}\n\n\
              Nouvelle question (elle peut préciser ou corriger la précédente) : {question}"
         ),
-        None => format!("{date}\n\nCe que B-Screen a trouvé sur le Mac pour cette question :\n{contexte}\n\nQuestion de Julien : {question}"),
+        None => format!("{date}\n\nCe que B-Screen a trouvé sur le Mac pour cette question :\n{contexte}\n\nQuestion de {prenom} : {question}"),
     }
 }
 
@@ -624,7 +633,7 @@ pub fn repondre_sur_le_mac(question: &str, contexte: &str, maintenant_ms: i64) -
     bscreen_macos::ollama::prechauffer()?;
     let mut reponse = String::new();
     let jamais = std::sync::atomic::AtomicBool::new(false);
-    bscreen_macos::ollama::discuter_au_fil(CONSIGNES_LOCALES, &invite, &jamais, |morceau| reponse.push_str(morceau))?;
+    bscreen_macos::ollama::discuter_au_fil(&avec_prenom(CONSIGNES_LOCALES), &invite, &jamais, |morceau| reponse.push_str(morceau))?;
     Ok(reponse)
 }
 

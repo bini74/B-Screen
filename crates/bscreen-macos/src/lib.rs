@@ -18,6 +18,7 @@ pub mod connexion;
 pub mod declencheurs;
 pub mod effacement;
 pub mod dictee;
+pub mod rapports;
 pub mod empreintes;
 pub mod encodage;
 pub mod fenetres;

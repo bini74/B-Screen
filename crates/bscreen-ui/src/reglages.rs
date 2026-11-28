@@ -125,6 +125,19 @@ pub trait SourceReglages: Send + Sync {
     fn effacer(&self, rang: usize);
     /// Mode d'essai : photographie la fenêtre (`vue` : la vue native) sous ce nom.
     fn photographier(&self, _vue: *mut std::ffi::c_void, _nom: &str) {}
+    /// Prépare un rapport de bug autour de « il y a `il_y_a_min` minutes », le montre dans le Finder
+    /// et rend son fichier.
+    fn preparer_rapport(&self, _il_y_a_min: u32, _description: &str) -> Result<std::path::PathBuf, String> {
+        Err("indisponible".into())
+    }
+    /// Envoie un rapport préparé (lent : appelé hors du fil principal).
+    fn envoyer_rapport(&self, _fichier: &std::path::Path) -> Result<(), String> {
+        Err("indisponible".into())
+    }
+    /// Cette version sait-elle où envoyer les rapports ?
+    fn serveur_rapports(&self) -> bool {
+        false
+    }
 }
 
 struct ReglagesOuverts(Option<AnyWindowHandle>);
@@ -288,6 +301,8 @@ enum Saisie {
     SiteCache(String),
     /// Un site à ne jamais enregistrer.
     Site(String),
+    /// Ce qui s'est passé, pour un rapport de bug.
+    Probleme(String),
 }
 
 pub struct FenetreReglages {
@@ -306,6 +321,11 @@ pub struct FenetreReglages {
     numero: u64,
     /// Message bref en bas (« Jeton copié »), et son numéro.
     message: Option<(String, u64)>,
+    /// Signaler un problème : il y a combien de minutes, et le rapport préparé.
+    rapport_il_y_a: u32,
+    rapport: Option<std::path::PathBuf>,
+    /// Ce que la personne a écrit du problème (gardé quand le champ perd le clavier).
+    description_probleme: String,
     _rafraichir: Task<()>,
 }
 
@@ -359,6 +379,9 @@ impl FenetreReglages {
             ecoute: None,
             numero: 0,
             message: None,
+            rapport_il_y_a: 0,
+            rapport: None,
+            description_probleme: String::new(),
             _rafraichir: rafraichir,
         }
     }
@@ -430,6 +453,7 @@ impl FenetreReglages {
             }
             return;
         }
+        let longueur_max = if matches!(self.saisie, Some(Saisie::Probleme(_))) { 400 } else { 40 };
         let Some(saisie) = self.saisie.as_mut() else { return };
         if let Saisie::Raccourci(quel) = *saisie {
             // Les touches seules de modification n'arrivent pas ici : on attend la touche finale.
@@ -467,7 +491,15 @@ impl FenetreReglages {
             return;
         }
         let texte = match saisie {
-            Saisie::Mot(t) | Saisie::Nom(_, t) | Saisie::Site(t) | Saisie::SiteCache(t) => t,
+            Saisie::Probleme(t) if touche.key == "enter" => {
+                // Entrée finit la description (le rapport se prépare avec le bouton).
+                self.description_probleme = std::mem::take(t);
+                self.saisie = None;
+                cx.stop_propagation();
+                cx.notify();
+                return;
+            }
+            Saisie::Mot(t) | Saisie::Nom(_, t) | Saisie::Site(t) | Saisie::SiteCache(t) | Saisie::Probleme(t) => t,
             Saisie::Raccourci(_) => return,
         };
         match touche.key.as_str() {
@@ -523,7 +555,7 @@ impl FenetreReglages {
                     && !touche.modifiers.control
                     && let Some(caractere) = touche.key_char.as_ref()
                     && !caractere.chars().any(char::is_control)
-                    && texte.chars().count() < 40
+                    && texte.chars().count() < longueur_max
                 {
                     texte.push_str(caractere);
                 } else {
@@ -533,6 +565,124 @@ impl FenetreReglages {
         }
         cx.stop_propagation();
         cx.notify();
+    }
+
+    /// Aide : signaler un problème (rapport relu avant l'envoi), rapports de plantage, mises à jour.
+    fn carte_aide(&mut self, r: &Reglages, cx: &mut Context<Self>) -> gpui::AnyElement {
+        use bscreen_core::t;
+        let il_y_a = self.rapport_il_y_a;
+        let quand = div().flex().flex_row().p(px(2.0)).rounded(px(8.0)).bg(rgba(0x0000002E)).children(
+            [(0u32, t!("À l'instant", "Just now")), (30, t!("Il y a 30 min", "30 min ago")), (120, t!("Il y a 2 h", "2 h ago"))]
+                .into_iter()
+                .map(|(minutes, nom)| {
+                    segment(("rapport-quand", minutes as usize), nom, il_y_a == minutes, cx.listener(move |f, _: &ClickEvent, _, cx| {
+                        f.rapport_il_y_a = minutes;
+                        f.rapport = None;
+                        cx.notify();
+                    }))
+                }),
+        );
+        let description = match &self.saisie {
+            Some(Saisie::Probleme(t)) => Some(t.clone()),
+            _ => None,
+        };
+        let deja_ecrit = self.description_probleme.clone();
+        let champ_probleme = champ(
+            "probleme",
+            description.as_deref().or((!deja_ecrit.is_empty()).then_some(deja_ecrit.as_str())),
+            t!("Ce qui s'est passé (facultatif)", "What happened (optional)"),
+            260.0,
+        )
+        .on_click(cx.listener(move |f, _: &ClickEvent, _, cx| {
+            if !matches!(f.saisie, Some(Saisie::Probleme(_))) {
+                f.saisie = Some(Saisie::Probleme(f.description_probleme.clone()));
+            }
+            cx.notify();
+        }));
+        let serveur = self.source.serveur_rapports();
+        let preparer = bouton("rapport-preparer", t!("Préparer le rapport", "Prepare report")).on_click(cx.listener(
+            move |f, _: &ClickEvent, _, cx| {
+                if let Some(Saisie::Probleme(t)) = f.saisie.take() {
+                    f.description_probleme = t;
+                }
+                match f.source.preparer_rapport(f.rapport_il_y_a, &f.description_probleme.clone()) {
+                    Ok(fichier) => {
+                        f.rapport = Some(fichier);
+                        f.annoncer(t!("Rapport prêt : relis-le dans le Finder", "Report ready: review it in the Finder"), cx);
+                    }
+                    Err(e) => f.annoncer(e, cx),
+                }
+                cx.notify();
+            },
+        ));
+        let envoyer = self.rapport.clone().filter(|_| serveur).map(|fichier| {
+            bouton("rapport-envoyer", t!("Envoyer", "Send")).on_click(cx.listener(move |f, _: &ClickEvent, _, cx| {
+                let source = Arc::clone(&f.source);
+                let fichier = fichier.clone();
+                let envoi = cx.background_executor().spawn(async move { source.envoyer_rapport(&fichier) });
+                cx.spawn(async move |vue, cx| {
+                    let resultat = envoi.await;
+                    let _ = vue.update(cx, |f, cx| {
+                        match resultat {
+                            Ok(()) => {
+                                f.rapport = None;
+                                f.description_probleme.clear();
+                                f.annoncer(t!("Rapport envoyé, merci", "Report sent, thank you"), cx);
+                            }
+                            Err(e) => f.annoncer(e, cx),
+                        }
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }))
+        });
+        let rapports_auto = r.rapports_auto;
+        let maj_auto = r.mises_a_jour_auto;
+        carte(
+            Some(t!("Aide", "Help")),
+            vec![
+                ligne(
+                    t!("Signaler un problème", "Report a problem"),
+                    t!(
+                        "Le journal technique autour de ce moment, jamais ton écran ni tes voix ; tu le relis avant l'envoi",
+                        "The technical log around that time, never your screen or voices; you review it before sending"
+                    ),
+                    quand,
+                )
+                .into_any_element(),
+                ligne_libre(
+                    champ_probleme,
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap(px(8.0))
+                        .child(preparer)
+                        .children(envoyer)
+                        .when(self.rapport.is_some() && !serveur, |d| {
+                            d.child(texte_secondaire(t!("Pas de serveur dans cette version", "No server in this version")))
+                        }),
+                )
+                .into_any_element(),
+                ligne(
+                    t!("Envoyer les rapports de plantage sans demander", "Send crash reports without asking"),
+                    t!("Sinon, B-Screen te le demande au lancement suivant", "Otherwise, B-Screen asks you on the next launch"),
+                    interrupteur("rapports-auto", rapports_auto, true, cx.listener(move |f, _: &ClickEvent, _, cx| {
+                        f.changer(Changement::RapportsAuto(!rapports_auto), cx)
+                    })),
+                )
+                .into_any_element(),
+                ligne(
+                    t!("Mises à jour automatiques", "Automatic updates"),
+                    t!("Signées par l'éditeur ; sinon, proposées", "Signed by the publisher; otherwise, offered"),
+                    interrupteur("maj-auto", maj_auto, true, cx.listener(move |f, _: &ClickEvent, _, cx| {
+                        f.changer(Changement::MisesAJourAuto(!maj_auto), cx)
+                    })),
+                )
+                .into_any_element(),
+            ],
+        )
+        .into_any_element()
     }
 
     /// Des segments (une valeur au choix) qui envoient `changement(valeur)`.
@@ -701,9 +851,11 @@ impl FenetreReglages {
                 .into_any_element()
             })
             .collect();
+        let aide = self.carte_aide(&r, cx);
         vec![
             carte(None, lignes).into_any_element(),
             carte(Some("Autorisations"), autorisations).into_any_element(),
+            aide,
             carte(
                 Some("Garder"),
                 vec![ligne(

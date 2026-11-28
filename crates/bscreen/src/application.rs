@@ -84,6 +84,15 @@ fn demarrer(cx: &mut App) {
     bscreen_macos::sens::demarrer();
     // Recherche dans les images : une image par scène, regardée en fond, et questions.
     bscreen_macos::images::demarrer_avec(true);
+    // Un plantage depuis le dernier lancement : son rapport, proposé (ou envoyé, au choix), une fois
+    // B-Screen bien démarré.
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(std::time::Duration::from_secs(5)).await;
+        let _ = cx.update(|_| {
+            bscreen_macos::rapports::verifier_au_lancement(bscreen_macos::barre::reglages().rapports_auto)
+        });
+    })
+    .detach();
     // La page web (chercher et demander depuis l'iPhone), si Julien l'a allumée.
     let _ = bscreen_macos::barre::PAGE_WEB.set(crate::web::changer);
     let reglages = bscreen_macos::barre::reglages();
@@ -1253,6 +1262,22 @@ impl SourceReglages for SourceReglagesMac {
         let fichier = dossier.join(format!("{nom}.png"));
         let fait = bscreen_macos::fenetres::photographier(vue, &fichier);
         tracing::info!(fait, fichier = %fichier.display(), "photo de fenêtre (essai)");
+    }
+    fn preparer_rapport(&self, il_y_a_min: u32, description: &str) -> Result<std::path::PathBuf, String> {
+        let autour = chrono::Local::now().timestamp_millis() - i64::from(il_y_a_min) * 60_000;
+        let rapport = bscreen_macos::rapports::preparer(autour, "signalé", description, &[]).map_err(|e| e.to_string())?;
+        let _ = std::process::Command::new("/usr/bin/open").arg("-R").arg(&rapport.fichier).status();
+        Ok(rapport.fichier)
+    }
+
+    fn envoyer_rapport(&self, fichier: &std::path::Path) -> Result<(), String> {
+        let texte = std::fs::read_to_string(fichier).map_err(|e| e.to_string())?;
+        bscreen_macos::rapports::envoyer(&bscreen_macos::rapports::Rapport { fichier: fichier.to_path_buf(), texte })
+            .map_err(|e| e.to_string())
+    }
+
+    fn serveur_rapports(&self) -> bool {
+        !bscreen_macos::rapports::ADRESSE.is_empty()
     }
 }
 

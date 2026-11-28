@@ -28,6 +28,7 @@ Utilisation :
   bscreen corrections [--oublier N]  les corrections retenues par Ask (ou en oublier une)
   bscreen mesures [jours] le bilan de la semaine de mesures face aux objectifs du plan
   bscreen couts [jours]  ce qu'ont coûté les questions à Ask (jetons, dollars au tarif de l'API)
+  bscreen rapport [minutes] [\"description\"]  prépare un rapport de bug autour d'il y a N minutes (sans l'envoyer)
   bscreen archive        où en est l'archive (serveur réglé dans les réglages)
   bscreen archiver [--a-blanc] [--age N] [--jours J]  envoie sur l'archive ce qui a plus de N jours
   bscreen archive-essai  aller-retour complet sur une seule vidéo, puis tout est remis comme avant
@@ -102,6 +103,8 @@ fn marque(juste: bool) -> &'static str {
 }
 
 fn main() -> Result<()> {
+    // Une panique est notée (message, endroit, pile) pour le rapport de plantage.
+    bscreen_macos::rapports::installer_crochet();
     let arguments: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with("-psn")).collect();
     let commande = arguments.first().map(String::as_str);
     // Les commandes qui lisent les données ouvrent d'abord l'image chiffrée (clé du Trousseau).
@@ -518,6 +521,14 @@ fn main() -> Result<()> {
             Ok(())
         }
         // bscreen mesures [jours] : le bilan de la semaine de mesures (phase 11.3).
+        Some("rapport") => {
+            let minutes: i64 = arguments.get(1).and_then(|m| m.parse().ok()).unwrap_or(0);
+            let description = arguments.get(2).cloned().unwrap_or_default();
+            let autour = chrono::Local::now().timestamp_millis() - minutes * 60_000;
+            let rapport = bscreen_macos::rapports::preparer(autour, "signalé", &description, &[])?;
+            println!("{} ({} lignes)", rapport.fichier.display(), rapport.texte.lines().count());
+            Ok(())
+        }
         Some("couts") => crate::ask::bilan_couts(arguments.get(1).and_then(|j| j.parse().ok()).unwrap_or(30)),
         Some("mesures") => semaine::bilan(arguments.get(1).and_then(|j| j.parse().ok()).unwrap_or(7)),
         // bscreen banc-d-essai [--reponses] [--contexte N] : le banc d'essai de la recherche (7.9),

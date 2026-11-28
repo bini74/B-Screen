@@ -195,7 +195,7 @@ pub fn ouvrir(cx: &mut App, source: Arc<dyn SourceReglages>) {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(limites)),
         titlebar: Some(TitlebarOptions {
-            title: Some("Réglages de B-Screen".into()),
+            title: Some(bscreen_core::t!("Réglages de B-Screen", "B-Screen Settings").into()),
             appears_transparent: true,
             traffic_light_position: Some(point(px(18.0), px(20.0))),
         }),
@@ -261,12 +261,12 @@ impl Section {
 
     fn titre(self) -> &'static str {
         match self {
-            Section::General => "Général",
-            Section::Voix => "Voix",
-            Section::Confidentialite => "Confidentialité",
-            Section::Recherche => "Recherche",
-            Section::Programmes => "Autres programmes",
-            Section::Stockage => "Stockage",
+            Section::General => bscreen_core::t!("Général", "General"),
+            Section::Voix => bscreen_core::t!("Voix", "Voices"),
+            Section::Confidentialite => bscreen_core::t!("Confidentialité", "Privacy"),
+            Section::Recherche => bscreen_core::t!("Recherche", "Search"),
+            Section::Programmes => bscreen_core::t!("Autres programmes", "Other programs"),
+            Section::Stockage => bscreen_core::t!("Stockage", "Storage"),
         }
     }
 
@@ -428,7 +428,7 @@ impl FenetreReglages {
             return;
         }
         let Some(duree) = self.source.ecouter(personne) else {
-            self.annoncer("Rien à réécouter pour cette voix", cx);
+            self.annoncer(bscreen_core::t!("Rien à réécouter pour cette voix", "Nothing to play back for this voice"), cx);
             return;
         };
         self.numero += 1;
@@ -485,9 +485,9 @@ impl FenetreReglages {
             };
             self.saisie = None;
             if self.source.changer(changement) {
-                self.annoncer(format!("Raccourci : {}", bscreen_core::reglages::raccourci_lisible(&texte)), cx);
+                self.annoncer(bscreen_core::tf!("Raccourci : {}", "Shortcut: {}", bscreen_core::reglages::raccourci_lisible(&texte)), cx);
             } else {
-                self.annoncer("Il faut ⌃, ⌥ ou ⌘ avec une lettre, un chiffre, Espace ou F1-F12 (et pas l'autre raccourci)", cx);
+                self.annoncer(bscreen_core::t!("Il faut ⌃, ⌥ ou ⌘ avec une lettre, un chiffre, Espace ou F1-F12 (et pas l'autre raccourci)", "Use ⌃, ⌥ or ⌘ with a letter, a digit, Space or F1-F12 (and not the other shortcut)"), cx);
             }
             self.etat = self.source.etat();
             cx.stop_propagation();
@@ -513,9 +513,9 @@ impl FenetreReglages {
                     Some(Saisie::Mot(mot)) if !mot.trim().is_empty() => {
                         let mot = mot.trim().to_string();
                         if self.source.changer(Changement::AjouterMot(mot.clone())) {
-                            self.annoncer(format!("« {mot} » ajouté au vocabulaire"), cx);
+                            self.annoncer(bscreen_core::tf!("« {mot} » ajouté au vocabulaire", "“{mot}” added to the vocabulary"), cx);
                         } else {
-                            self.annoncer(format!("« {mot} » y est déjà"), cx);
+                            self.annoncer(bscreen_core::tf!("« {mot} » y est déjà", "“{mot}” is already there"), cx);
                         }
                         // On reste dans le champ pour enchaîner les mots.
                         self.saisie = Some(Saisie::Mot(String::new()));
@@ -524,27 +524,27 @@ impl FenetreReglages {
                     Some(Saisie::SiteCache(site)) if !site.trim().is_empty() => {
                         let site = site.trim().to_string();
                         if self.source.changer(Changement::CacherSite(site.clone())) {
-                            self.annoncer(format!("« {site} » masqué dans la recherche"), cx);
+                            self.annoncer(bscreen_core::tf!("« {site} » masqué dans la recherche", "“{site}” hidden from search"), cx);
                         } else {
-                            self.annoncer("Pas un site (exemple : youtube.com), ou déjà masqué", cx);
+                            self.annoncer(bscreen_core::t!("Pas un site (exemple : youtube.com), ou déjà masqué", "Not a site (example: youtube.com), or already hidden"), cx);
                         }
                         self.etat = self.source.etat();
                     }
                     Some(Saisie::Site(site)) if !site.trim().is_empty() => {
                         let site = site.trim().to_string();
                         if self.source.changer(Changement::ExclureSite(site.clone())) {
-                            self.annoncer(format!("« {site} » ne sera plus enregistré"), cx);
+                            self.annoncer(bscreen_core::tf!("« {site} » ne sera plus enregistré", "“{site}” will no longer be recorded"), cx);
                         } else {
-                            self.annoncer("Pas un site (exemple : banque.fr), ou déjà dans la liste", cx);
+                            self.annoncer(bscreen_core::t!("Pas un site (exemple : banque.fr), ou déjà dans la liste", "Not a site (example: bank.com), or already in the list"), cx);
                         }
                         self.etat = self.source.etat();
                     }
                     Some(Saisie::Nom(id, nom)) if !nom.trim().is_empty() => {
                         let nom = nom.trim().to_string();
                         if self.source.nommer(id, &nom) {
-                            self.annoncer(format!("Voix reconnue : {nom}"), cx);
+                            self.annoncer(bscreen_core::tf!("Voix reconnue : {nom}", "Voice recognised: {nom}"), cx);
                         } else {
-                            self.annoncer("Nom pas enregistré", cx);
+                            self.annoncer(bscreen_core::t!("Nom pas enregistré", "Name not saved"), cx);
                         }
                         self.etat = self.source.etat();
                     }
@@ -729,16 +729,16 @@ impl FenetreReglages {
         let r = self.etat.reglages.clone();
         let mut lignes = vec![
             ligne(
-                "Enregistrer l'écran et les voix",
+                bscreen_core::t!("Enregistrer l'écran et les voix", "Record the screen and voices"),
                 if r.pause && r.pause_jusqu_ms > 0 {
                     let reprise = chrono::TimeZone::timestamp_millis_opt(&chrono::Local, r.pause_jusqu_ms)
                         .single()
-                        .map_or(String::new(), |d| d.format("%d/%m à %H:%M").to_string());
-                    format!("En pause jusqu'au {reprise}, puis la capture reprend")
+                        .map_or(String::new(), |d| d.format(bscreen_core::t!("%d/%m à %H:%M", "%d/%m at %H:%M")).to_string());
+                    bscreen_core::tf!("En pause jusqu'au {reprise}, puis la capture reprend", "Paused until {reprise}, then recording resumes")
                 } else if r.pause {
-                    "En pause : rien n'est enregistré".to_string()
+                    bscreen_core::t!("En pause : rien n'est enregistré", "Paused: nothing is recorded").to_string()
                 } else {
-                    format!("Une image toutes les {} s au plus, quand l'écran change", r.intervalle_capture_s)
+                    bscreen_core::tf!("Une image toutes les {} s au plus, quand l'écran change", "At most one image every {} s, when the screen changes", r.intervalle_capture_s)
                 },
                 interrupteur("pause", !r.pause, true, cx.listener(move |f, _: &ClickEvent, _, cx| {
                     f.changer(Changement::Pause(!r.pause), cx)
@@ -747,12 +747,12 @@ impl FenetreReglages {
         ];
         let connexion = self.etat.connexion;
         let detail_connexion = match connexion {
-            None => "Seulement depuis B-Screen.app".to_string(),
-            Some(_) if self.etat.connexion_a_approuver => "À approuver dans les Réglages du Mac".to_string(),
-            Some(_) => "B-Screen démarre avec ta session".to_string(),
+            None => bscreen_core::t!("Seulement depuis B-Screen.app", "Only from B-Screen.app").to_string(),
+            Some(_) if self.etat.connexion_a_approuver => bscreen_core::t!("À approuver dans les Réglages du Mac", "To approve in the Mac's Settings").to_string(),
+            Some(_) => bscreen_core::t!("B-Screen démarre avec ta session", "B-Screen starts with your session").to_string(),
         };
         lignes.push(ligne(
-            "Ouvrir à la connexion",
+            bscreen_core::t!("Ouvrir à la connexion", "Open at login"),
             detail_connexion,
             interrupteur("connexion", connexion == Some(true), connexion.is_some(), cx.listener(
                 move |f, _: &ClickEvent, _, cx| {
@@ -770,8 +770,8 @@ impl FenetreReglages {
             cx,
         );
         lignes.push(ligne(
-            "Écart entre deux images",
-            "Plus court : plus de moments à revoir, un peu plus de place et de processeur",
+            bscreen_core::t!("Écart entre deux images", "Time between two images"),
+            bscreen_core::t!("Plus court : plus de moments à revoir, un peu plus de place et de processeur", "Shorter: more moments to review, a bit more space and CPU"),
             intervalle,
         ));
         // Mettre en pause pour un temps, puis la capture reprend seule.
@@ -782,7 +782,7 @@ impl FenetreReglages {
                 .and_then(|d| d.and_local_timezone(chrono::Local).earliest())
                 .map_or(0, |d| d.timestamp_millis());
             let ms = maintenant.timestamp_millis();
-            let boutons = [("15 min", ms + 15 * 60_000), ("1 h", ms + 3_600_000), ("Jusqu'à demain 8 h", demain_8h)]
+            let boutons = [("15 min", ms + 15 * 60_000), ("1 h", ms + 3_600_000), (bscreen_core::t!("Jusqu'à demain 8 h", "Until 8 am tomorrow"), demain_8h)]
                 .into_iter()
                 .enumerate()
                 .fold(div().flex().flex_row().gap(px(6.0)), |d, (rang, (nom, quand))| {
@@ -790,18 +790,18 @@ impl FenetreReglages {
                         f.changer(Changement::PauseJusqua(quand), cx)
                     })))
                 });
-            lignes.push(ligne("Mettre en pause pendant", "La capture reprend toute seule", boutons));
+            lignes.push(ligne(bscreen_core::t!("Mettre en pause pendant", "Pause for"), bscreen_core::t!("La capture reprend toute seule", "Recording resumes by itself"), boutons));
         }
         for (quel, titre, detail, actuel) in [
-            (0u8, "Ouvrir la frise", "Depuis n'importe quelle app (ou le menu de B-Screen)", r.raccourci_frise.clone()),
-            (1, "Demander (Ask)", "Une question sur ce que tu as vu ou entendu", r.raccourci_ask.clone()),
-            (2, "Pause / reprise", "Mettre en pause ou reprendre sans ouvrir de fenêtre", r.raccourci_pause.clone()),
+            (0u8, bscreen_core::t!("Ouvrir la frise", "Open the timeline"), bscreen_core::t!("Depuis n'importe quelle app (ou le menu de B-Screen)", "From any app (or B-Screen's menu)"), r.raccourci_frise.clone()),
+            (1, bscreen_core::t!("Demander (Ask)", "Ask"), bscreen_core::t!("Une question sur ce que tu as vu ou entendu", "A question about what you saw or heard"), r.raccourci_ask.clone()),
+            (2, bscreen_core::t!("Pause / reprise", "Pause / resume"), bscreen_core::t!("Mettre en pause ou reprendre sans ouvrir de fenêtre", "Pause or resume without opening a window"), r.raccourci_pause.clone()),
         ] {
             let en_saisie = matches!(self.saisie, Some(Saisie::Raccourci(q)) if q == quel);
             let touches = if en_saisie {
-                "Tape le raccourci…".to_string()
+                bscreen_core::t!("Tape le raccourci…", "Type the shortcut…").to_string()
             } else if actuel.is_empty() {
-                "Aucun".to_string()
+                bscreen_core::t!("Aucun", "None").to_string()
             } else {
                 bscreen_core::reglages::raccourci_lisible(&actuel)
             };
@@ -814,12 +814,12 @@ impl FenetreReglages {
                     .gap(px(8.0))
                     .child(touche_clavier_texte(touches))
                     .when(quel == 2 && !actuel.is_empty() && !en_saisie, |d| {
-                        d.child(bouton("retirer-raccourci-pause", "Retirer").on_click(cx.listener(
+                        d.child(bouton("retirer-raccourci-pause", bscreen_core::t!("Retirer", "Remove")).on_click(cx.listener(
                             |f, _: &ClickEvent, _, cx| f.changer(Changement::RaccourciPause(String::new()), cx),
                         )))
                     })
                     .child(
-                        bouton(("raccourci", usize::from(quel)), if en_saisie { "Annuler" } else if actuel.is_empty() { "Définir" } else { "Changer" })
+                        bouton(("raccourci", usize::from(quel)), if en_saisie { bscreen_core::t!("Annuler", "Cancel") } else if actuel.is_empty() { bscreen_core::t!("Définir", "Set") } else { bscreen_core::t!("Changer", "Change") })
                             .on_click(cx.listener(move |f, _: &ClickEvent, window, cx| {
                                 f.saisie = if en_saisie { None } else { Some(Saisie::Raccourci(quel)) };
                                 f.focus.focus(window);
@@ -829,7 +829,7 @@ impl FenetreReglages {
             ));
         }
         let jours = r.conservation_jours;
-        let choix: Vec<gpui::AnyElement> = [(30, "30 jours"), (90, "90 jours"), (365, "1 an"), (0, "Tout")]
+        let choix: Vec<gpui::AnyElement> = [(30, bscreen_core::t!("30 jours", "30 days")), (90, bscreen_core::t!("90 jours", "90 days")), (365, bscreen_core::t!("1 an", "1 year")), (0, bscreen_core::t!("Tout", "All"))]
             .into_iter()
             .map(|(valeur, nom)| {
                 segment(("garder", valeur as usize), nom, jours == valeur, cx.listener(move |f, _: &ClickEvent, _, cx| {
@@ -846,11 +846,11 @@ impl FenetreReglages {
             .enumerate()
             .map(|(rang, (nom, raison, accordee, refusee))| {
                 let (badge_texte, couleur, action) = if accordee {
-                    ("Accordée", VERT, "Réglages du Mac")
+                    (bscreen_core::t!("Accordée", "Granted"), VERT, bscreen_core::t!("Réglages du Mac", "Mac Settings"))
                 } else if refusee {
-                    ("Refusée", ORANGE, "Réglages du Mac")
+                    (bscreen_core::t!("Refusée", "Denied"), ORANGE, bscreen_core::t!("Réglages du Mac", "Mac Settings"))
                 } else {
-                    ("À donner", ORANGE, "Autoriser…")
+                    (bscreen_core::t!("À donner", "Not given"), ORANGE, bscreen_core::t!("Autoriser…", "Allow…"))
                 };
                 ligne_libre(
                     div()
@@ -871,16 +871,16 @@ impl FenetreReglages {
         let aide = self.carte_aide(&r, cx);
         vec![
             carte(None, lignes).into_any_element(),
-            carte(Some("Autorisations"), autorisations).into_any_element(),
+            carte(Some(bscreen_core::t!("Autorisations", "Permissions")), autorisations).into_any_element(),
             aide,
             carte(
-                Some("Garder"),
+                Some(bscreen_core::t!("Garder", "Keep")),
                 vec![ligne(
-                    "Combien de temps garder images, texte et voix",
+                    bscreen_core::t!("Combien de temps garder images, texte et voix", "How long to keep images, text and voices"),
                     if r.archive_jours > 0 && self.etat.archive.robot {
-                        "L'archive du homelab est en service : rien n'est effacé (voir Stockage)"
+                        bscreen_core::t!("L'archive du homelab est en service : rien n'est effacé (voir Stockage)", "The archive server is in use: nothing is deleted (see Storage)")
                     } else {
-                        "Raccourcir efface tout de suite le plus vieux (on te le demande avant)"
+                        bscreen_core::t!("Raccourcir efface tout de suite le plus vieux (on te le demande avant)", "Shortening deletes the oldest right away (you'll be asked first)")
                     },
                     div().flex().flex_row().p(px(2.0)).rounded(px(8.0)).bg(rgba(0x0000002E)).children(choix),
                 )],
@@ -892,28 +892,28 @@ impl FenetreReglages {
     fn voix(&mut self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
         let r = self.etat.reglages.clone();
         let sources = carte(
-            Some("Enregistrer"),
+            Some(bscreen_core::t!("Enregistrer", "Record")),
             vec![
                 ligne(
-                    "Les voix captées par le micro",
-                    "Seulement quand quelqu'un parle · micro intégré, jamais celui des AirPods",
+                    bscreen_core::t!("Les voix captées par le micro", "Voices picked up by the microphone"),
+                    bscreen_core::t!("Seulement quand quelqu'un parle · micro intégré, jamais celui des AirPods", "Only when someone speaks · built-in microphone, never the AirPods'"),
                     interrupteur("micro", r.micro, true, cx.listener(move |f, _: &ClickEvent, _, cx| {
                         f.changer(Changement::Micro(!r.micro), cx)
                     })),
                 ),
                 ligne(
-                    "Les voix qui sortent du Mac",
-                    "Appels, vidéos… seulement quand ça parle, pas la musique",
+                    bscreen_core::t!("Les voix qui sortent du Mac", "Voices coming out of the Mac"),
+                    bscreen_core::t!("Appels, vidéos… seulement quand ça parle, pas la musique", "Calls, videos… only speech, not music"),
                     interrupteur("son", r.son_du_mac, true, cx.listener(move |f, _: &ClickEvent, _, cx| {
                         f.changer(Changement::SonDuMac(!r.son_du_mac), cx)
                     })),
                 ),
                 ligne(
-                    "Les appels",
+                    bscreen_core::t!("Les appels", "Calls"),
                     if r.voix_appels {
-                        "FaceTime, WhatsApp, Teams… : les deux côtés sont enregistrés"
+                        bscreen_core::t!("FaceTime, WhatsApp, Teams… : les deux côtés sont enregistrés", "FaceTime, WhatsApp, Teams…: both sides are recorded")
                     } else {
-                        "Pendant un appel, aucune voix n'est enregistrée (ni la tienne, ni celle d'en face)"
+                        bscreen_core::t!("Pendant un appel, aucune voix n'est enregistrée (ni la tienne, ni celle d'en face)", "During a call, no voice is recorded (neither yours nor the other side's)")
                     },
                     interrupteur("appels", r.voix_appels, true, cx.listener(move |f, _: &ClickEvent, _, cx| {
                         f.changer(Changement::VoixAppels(!r.voix_appels), cx)
@@ -952,7 +952,7 @@ impl FenetreReglages {
             _ => None,
         };
         puces.push(
-            champ("nouveau-mot", saisie_mot.as_deref(), "Ajouter un mot…", 150.0)
+            champ("nouveau-mot", saisie_mot.as_deref(), bscreen_core::t!("Ajouter un mot…", "Add a word…"), 150.0)
                 .on_click(cx.listener(|f, _: &ClickEvent, window, cx| {
                     f.saisie = Some(Saisie::Mot(String::new()));
                     f.focus.focus(window);
@@ -961,16 +961,16 @@ impl FenetreReglages {
                 .into_any_element(),
         );
         let auto: gpui::AnyElement = match &self.vocabulaire_auto {
-            None => texte_secondaire("Calcul des mots vus souvent à l'écran…").into_any_element(),
+            None => texte_secondaire(bscreen_core::t!("Calcul des mots vus souvent à l'écran…", "Finding words often seen on screen…")).into_any_element(),
             Some(mots) if mots.is_empty() => {
-                texte_secondaire("Aucun nom propre vu assez souvent cette semaine.").into_any_element()
+                texte_secondaire(bscreen_core::t!("Aucun nom propre vu assez souvent cette semaine.", "No proper noun seen often enough this week.")).into_any_element()
             }
             Some(mots) => div()
                 .flex()
                 .flex_col()
                 .gap(px(8.0))
                 .child(texte_secondaire(
-                    "Ajoutés tout seuls, parce que tu les vois souvent à l'écran (relu chaque heure) :",
+                    bscreen_core::t!("Ajoutés tout seuls, parce que tu les vois souvent à l'écran (relu chaque heure) :", "Added automatically, because you often see them on screen (refreshed hourly):"),
                 ))
                 .child(
                     div()
@@ -983,7 +983,7 @@ impl FenetreReglages {
                 .into_any_element(),
         };
         let vocabulaire = carte(
-            Some("Vocabulaire"),
+            Some(bscreen_core::t!("Vocabulaire", "Vocabulary")),
             vec![
                 bloc(
                     div()
@@ -991,7 +991,7 @@ impl FenetreReglages {
                         .flex_col()
                         .gap(px(10.0))
                         .child(texte_secondaire(
-                            "Les mots à bien reconnaître dans les voix : prénoms, noms de projets… (Entrée pour ajouter)",
+                            bscreen_core::t!("Les mots à bien reconnaître dans les voix : prénoms, noms de projets… (Entrée pour ajouter)", "Words to recognise well in voices: first names, project names… (Return to add)"),
                         ))
                         .child(div().flex().flex_row().flex_wrap().items_center().gap(px(6.0)).children(puces)),
                 ),
@@ -1002,7 +1002,7 @@ impl FenetreReglages {
         // Voix connues : réécouter un passage, puis nommer.
         let personnes = self.etat.personnes.clone();
         let lignes_voix: Vec<gpui::AnyElement> = if personnes.is_empty() {
-            vec![bloc(texte_secondaire("Aucune voix encore : elles apparaissent quand quelqu'un parle.")).into_any_element()]
+            vec![bloc(texte_secondaire(bscreen_core::t!("Aucune voix encore : elles apparaissent quand quelqu'un parle.", "No voices yet: they appear when someone speaks."))).into_any_element()]
         } else {
             personnes
                 .into_iter()
@@ -1014,7 +1014,7 @@ impl FenetreReglages {
                         _ => None,
                     };
                     let titre: gpui::AnyElement = match saisie_nom {
-                        Some(t) => champ(("nom", id as usize), Some(&t), "Qui parle ?", 180.0).into_any_element(),
+                        Some(t) => champ(("nom", id as usize), Some(&t), bscreen_core::t!("Qui parle ?", "Who is speaking?"), 180.0).into_any_element(),
                         None => div()
                             .flex()
                             .flex_row()
@@ -1029,17 +1029,17 @@ impl FenetreReglages {
                             .child(div().text_size(px(13.5)).child(p.nom.clone()))
                             .into_any_element(),
                     };
-                    let detail = format!("{} passage{}", p.passages, if p.passages > 1 { "s" } else { "" });
+                    let detail = bscreen_core::tf!("{} passage{}", "{} passage{}", p.passages, if p.passages > 1 { "s" } else { "" });
                     let mut boutons = div().flex().flex_row().gap(px(8.0));
                     if p.ecoutable {
                         boutons = boutons.child(
-                            bouton(("ecouter", id as usize), if en_ecoute { "■  Arrêter" } else { "▶  Écouter" })
+                            bouton(("ecouter", id as usize), if en_ecoute { bscreen_core::t!("■  Arrêter", "■  Stop") } else { bscreen_core::t!("▶  Écouter", "▶  Listen") })
                                 .on_click(cx.listener(move |f, _: &ClickEvent, _, cx| f.ecouter(id, cx))),
                         );
                     }
                     let nom_actuel = if p.nommee { p.nom.clone() } else { String::new() };
                     boutons = boutons.child(
-                        bouton(("nommer", id as usize), if p.nommee { "Renommer" } else { "Nommer" }).on_click(
+                        bouton(("nommer", id as usize), if p.nommee { bscreen_core::t!("Renommer", "Rename") } else { bscreen_core::t!("Nommer", "Name") }).on_click(
                             cx.listener(move |f, _: &ClickEvent, window, cx| {
                                 f.saisie = Some(Saisie::Nom(id, nom_actuel.clone()));
                                 f.focus.focus(window);
@@ -1058,7 +1058,7 @@ impl FenetreReglages {
         vec![
             sources.into_any_element(),
             vocabulaire.into_any_element(),
-            carte(Some("Voix connues"), lignes_voix).into_any_element(),
+            carte(Some(bscreen_core::t!("Voix connues", "Known voices")), lignes_voix).into_any_element(),
         ]
     }
 
@@ -1070,7 +1070,7 @@ impl FenetreReglages {
             lignes_apps.push(
                 ligne_libre(
                     nom_d_app(icone, &app.nom),
-                    bouton(SharedString::from(format!("reinclure-{identifiant}")), "Réenregistrer").on_click(
+                    bouton(SharedString::from(format!("reinclure-{identifiant}")), bscreen_core::t!("Réenregistrer", "Re-record")).on_click(
                         cx.listener(move |f, _: &ClickEvent, _, cx| {
                             f.changer(Changement::ReinclureApp(identifiant.clone()), cx)
                         }),
@@ -1080,13 +1080,13 @@ impl FenetreReglages {
             );
         }
         if self.etat.apps_exclues.is_empty() {
-            lignes_apps.push(bloc(texte_secondaire("Aucune app exclue par toi.")).into_any_element());
+            lignes_apps.push(bloc(texte_secondaire(bscreen_core::t!("Aucune app exclue par toi.", "No app excluded by you."))).into_any_element());
         }
         match self.choix_app.clone() {
             Some(apps) => {
                 let mut liste = div().flex().flex_col().gap(px(2.0));
                 if apps.is_empty() {
-                    liste = liste.child(texte_secondaire("Aucune autre app ouverte."));
+                    liste = liste.child(texte_secondaire(bscreen_core::t!("Aucune autre app ouverte.", "No other app open.")));
                 }
                 for app in apps {
                     let icone = self.icone(&app.identifiant);
@@ -1118,8 +1118,8 @@ impl FenetreReglages {
                                     .flex_row()
                                     .justify_between()
                                     .items_center()
-                                    .child(texte_secondaire("Choisis l'app à ne plus enregistrer :"))
-                                    .child(bouton("annuler-choix", "Annuler").on_click(cx.listener(
+                                    .child(texte_secondaire(bscreen_core::t!("Choisis l'app à ne plus enregistrer :", "Choose the app to stop recording:")))
+                                    .child(bouton("annuler-choix", bscreen_core::t!("Annuler", "Cancel")).on_click(cx.listener(
                                         |f, _: &ClickEvent, _, cx| {
                                             f.choix_app = None;
                                             cx.notify();
@@ -1133,7 +1133,7 @@ impl FenetreReglages {
             }
             None => lignes_apps.push(
                 bloc(
-                    div().flex().flex_row().child(bouton("ajouter-app", "Ajouter une app…").on_click(cx.listener(
+                    div().flex().flex_row().child(bouton("ajouter-app", bscreen_core::t!("Ajouter une app…", "Add an app…")).on_click(cx.listener(
                         |f, _: &ClickEvent, _, cx| {
                             f.choix_app = Some(f.source.apps_ouvertes());
                             cx.notify();
@@ -1146,8 +1146,8 @@ impl FenetreReglages {
         let toujours: Vec<String> = self.etat.apps_toujours_exclues.iter().map(|a| a.nom.clone()).collect();
         if !toujours.is_empty() {
             lignes_apps.push(
-                bloc(texte_secondaire(format!(
-                    "Toujours exclues : {} (et B-Screen).",
+                bloc(texte_secondaire(bscreen_core::tf!(
+                    "Toujours exclues : {} (et B-Screen).", "Always excluded: {} (and B-Screen).",
                     toujours.join(", ")
                 )))
                 .into_any_element(),
@@ -1163,43 +1163,43 @@ impl FenetreReglages {
             cx,
         );
         let protections = carte(
-            Some("Protections"),
+            Some(bscreen_core::t!("Protections", "Protections")),
             vec![
                 ligne(
-                    "Navigation privée",
-                    format!(
-                        "Images verrouillées, visibles {} min après Touch ID ; ni texte, ni adresse, ni voix gardés",
+                    bscreen_core::t!("Navigation privée", "Private browsing"),
+                    bscreen_core::tf!(
+                        "Images verrouillées, visibles {} min après Touch ID ; ni texte, ni adresse, ni voix gardés", "Images locked, visible {} min after Touch ID; no text, address or voice kept",
                         self.etat.reglages.deverrouillage_min
                     ),
                     deverrouillage,
                 ),
                 ligne(
-                    "Secrets masqués",
+                    bscreen_core::t!("Secrets masqués", "Secrets hidden"),
                     if masquer {
-                        "Cartes, IBAN, clés d'API, mots de passe affichés : masqués avant tout stockage"
+                        bscreen_core::t!("Cartes, IBAN, clés d'API, mots de passe affichés : masqués avant tout stockage", "Cards, IBANs, API keys, passwords shown: hidden before anything is stored")
                     } else {
-                        "Éteint : les secrets affichés sont gardés tels quels dans la mémoire"
+                        bscreen_core::t!("Éteint : les secrets affichés sont gardés tels quels dans la mémoire", "Off: secrets shown are kept as is in the memory")
                     },
                     interrupteur("masquer", masquer, true, cx.listener(move |f, _: &ClickEvent, _, cx| {
                         f.changer(Changement::MasquerSecrets(!masquer), cx)
                     })),
                 ),
                 ligne(
-                    "Chiffrement",
+                    bscreen_core::t!("Chiffrement", "Encryption"),
                     if self.etat.chiffre {
-                        "Image chiffrée AES-256, ouverte au lancement avec la clé du Trousseau"
+                        bscreen_core::t!("Image chiffrée AES-256, ouverte au lancement avec la clé du Trousseau", "AES-256 encrypted image, opened at launch with the Keychain key")
                     } else {
-                        "Les données ne sont pas dans l'image chiffrée"
+                        bscreen_core::t!("Les données ne sont pas dans l'image chiffrée", "The data isn't in the encrypted image")
                     },
                     if self.etat.chiffre {
-                        badge("Chiffré", VERT)
+                        badge(bscreen_core::t!("Chiffré", "Encrypted"), VERT)
                     } else {
-                        badge("Non chiffré", ORANGE)
+                        badge(bscreen_core::t!("Non chiffré", "Not encrypted"), ORANGE)
                     },
                 ),
             ],
         );
-        let effacer: Vec<gpui::AnyElement> = ["Les 5 dernières minutes…", "La dernière heure…", "Aujourd'hui…"]
+        let effacer: Vec<gpui::AnyElement> = [bscreen_core::t!("Les 5 dernières minutes…", "The last 5 minutes…"), bscreen_core::t!("La dernière heure…", "The last hour…"), bscreen_core::t!("Aujourd'hui…", "Today…")]
             .into_iter()
             .enumerate()
             .map(|(rang, nom)| {
@@ -1214,18 +1214,18 @@ impl FenetreReglages {
             })
             .collect();
         vec![
-            carte(Some("Apps jamais enregistrées"), lignes_apps).into_any_element(),
-            carte(Some("Sites jamais enregistrés"), self.lignes_sites(cx)).into_any_element(),
+            carte(Some(bscreen_core::t!("Apps jamais enregistrées", "Apps never recorded")), lignes_apps).into_any_element(),
+            carte(Some(bscreen_core::t!("Sites jamais enregistrés", "Sites never recorded")), self.lignes_sites(cx)).into_any_element(),
             protections.into_any_element(),
             carte(
-                Some("Effacer"),
+                Some(bscreen_core::t!("Effacer", "Erase")),
                 vec![bloc(
                     div()
                         .flex()
                         .flex_col()
                         .gap(px(10.0))
                         .child(texte_secondaire(
-                            "Images, texte, voix et recherches de la période, définitivement (on te le demande avant).",
+                            bscreen_core::t!("Images, texte, voix et recherches de la période, définitivement (on te le demande avant).", "Images, text, voices and searches of the period, permanently (you'll be asked first)."),
                         ))
                         .child(div().flex().flex_row().gap(px(8.0)).children(effacer)),
                 )],
@@ -1236,9 +1236,9 @@ impl FenetreReglages {
 
     fn recherche(&mut self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
         let sens = match self.etat.sens {
-            Some((compris, 0)) => format!("{} textes compris, tout est à jour", nombre(compris)),
-            Some((compris, attente)) => format!("{} textes compris, {} en attente", nombre(compris), nombre(attente)),
-            None => "État de l'index illisible".to_string(),
+            Some((compris, 0)) => bscreen_core::tf!("{} textes compris, tout est à jour", "{} texts understood, all up to date", nombre(compris)),
+            Some((compris, attente)) => bscreen_core::tf!("{} textes compris, {} en attente", "{} texts understood, {} pending", nombre(compris), nombre(attente)),
+            None => bscreen_core::t!("État de l'index illisible", "Index status unreadable").to_string(),
         };
         let r = self.etat.reglages.clone();
         let (sens_actif, images_actif, batterie) = (r.recherche_sens, r.recherche_images, r.indexation_batterie);
@@ -1249,7 +1249,7 @@ impl FenetreReglages {
             Changement::Indexation,
             cx,
         );
-        let modeles: Vec<gpui::AnyElement> = [("haiku", "Rapide"), ("sonnet", "Équilibré"), ("opus", "Approfondi"), ("local", "Sur le Mac")]
+        let modeles: Vec<gpui::AnyElement> = [("haiku", bscreen_core::t!("Rapide", "Fast")), ("sonnet", bscreen_core::t!("Équilibré", "Balanced")), ("opus", bscreen_core::t!("Approfondi", "Thorough")), ("local", bscreen_core::t!("Sur le Mac", "On this Mac"))]
             .into_iter()
             .enumerate()
             .map(|(rang, (valeur, nom))| {
@@ -1264,42 +1264,42 @@ impl FenetreReglages {
                 None,
                 vec![
                     ligne(
-                        "Recherche par le sens",
-                        if sens_actif { sens } else { "Éteinte : seulement les mots exacts".to_string() },
+                        bscreen_core::t!("Recherche par le sens", "Search by meaning"),
+                        if sens_actif { sens } else { bscreen_core::t!("Éteinte : seulement les mots exacts", "Off: exact words only").to_string() },
                         interrupteur("sens", sens_actif, true, cx.listener(move |f, _: &ClickEvent, _, cx| {
                             f.changer(Changement::RechercheSens(!sens_actif), cx)
                         })),
                     ),
                     ligne(
-                        "Recherche dans les images",
+                        bscreen_core::t!("Recherche dans les images", "Search in images"),
                         match (images_actif, self.etat.images) {
-                            (false, _) => "Éteinte : les images ne sont plus regardées".to_string(),
-                            (true, Some(n)) => format!("{} images comprises (une par scène)", nombre(n)),
-                            (true, None) => "Pas encore disponible".to_string(),
+                            (false, _) => bscreen_core::t!("Éteinte : les images ne sont plus regardées", "Off: images are no longer looked at").to_string(),
+                            (true, Some(n)) => bscreen_core::tf!("{} images comprises (une par scène)", "{} images understood (one per scene)", nombre(n)),
+                            (true, None) => bscreen_core::t!("Pas encore disponible", "Not available yet").to_string(),
                         },
                         interrupteur("images", images_actif, true, cx.listener(move |f, _: &ClickEvent, _, cx| {
                             f.changer(Changement::RechercheImages(!images_actif), cx)
                         })),
                     ),
                     ligne(
-                        "Texte hors de l'écran",
+                        bscreen_core::t!("Texte hors de l'écran", "Off-screen text"),
                         if r.texte_cache {
-                            "Gardé aussi : la suite d'une page, les fenêtres derrière (deux fois plus de place)"
+                            bscreen_core::t!("Gardé aussi : la suite d'une page, les fenêtres derrière (deux fois plus de place)", "Also kept: the rest of a page, windows behind (twice the space)")
                         } else {
-                            "Seulement le texte visible à l'écran (la moitié de la place)"
+                            bscreen_core::t!("Seulement le texte visible à l'écran (la moitié de la place)", "Only the text visible on screen (half the space)")
                         },
                         interrupteur("texte-cache", r.texte_cache, true, cx.listener(move |f, _: &ClickEvent, _, cx| {
                             f.changer(Changement::TexteCache(!r.texte_cache), cx)
                         })),
                     ),
                     ligne(
-                        "Indexer au plus toutes les",
-                        "Seulement s'il y a du nouveau ; tout de suite à l'ouverture de la frise",
+                        bscreen_core::t!("Indexer au plus toutes les", "Index at most every"),
+                        bscreen_core::t!("Seulement s'il y a du nouveau ; tout de suite à l'ouverture de la frise", "Only if there's something new; right away when the timeline opens"),
                         quand,
                     ),
                     ligne(
-                        "Indexer aussi sur batterie",
-                        if batterie { "Quand le Mac est inactif depuis 2 min" } else { "Seulement sur secteur" },
+                        bscreen_core::t!("Indexer aussi sur batterie", "Also index on battery"),
+                        if batterie { bscreen_core::t!("Quand le Mac est inactif depuis 2 min", "When the Mac has been idle for 2 min") } else { bscreen_core::t!("Seulement sur secteur", "Only when plugged in") },
                         interrupteur("batterie", batterie, true, cx.listener(move |f, _: &ClickEvent, _, cx| {
                             f.changer(Changement::IndexationBatterie(!batterie), cx)
                         })),
@@ -1307,15 +1307,15 @@ impl FenetreReglages {
                 ],
             )
             .into_any_element(),
-            carte(Some("Sites dans la recherche"), self.lignes_sites_recherche(cx)).into_any_element(),
+            carte(Some(bscreen_core::t!("Sites dans la recherche", "Sites in search")), self.lignes_sites_recherche(cx)).into_any_element(),
             carte(
-                Some("La nuit"),
+                Some(bscreen_core::t!("La nuit", "At night")),
                 vec![ligne(
-                    "Résumés et phrases floues",
+                    bscreen_core::t!("Résumés et phrases floues", "Summaries and vague sentences"),
                     if r.travail_nuit {
-                        "Sur secteur, Mac inactif : le modèle local résume la journée et rend explicites les phrases floues (rien ne sort du Mac)"
+                        bscreen_core::t!("Sur secteur, Mac inactif : le modèle local résume la journée et rend explicites les phrases floues (rien ne sort du Mac)", "Plugged in, Mac idle: the local model summarises the day and spells out vague sentences (nothing leaves the Mac)")
                     } else {
-                        "Éteint : rien n'est fait la nuit"
+                        bscreen_core::t!("Éteint : rien n'est fait la nuit", "Off: nothing is done at night")
                     },
                     interrupteur("nuit", r.travail_nuit, true, cx.listener(move |f, _: &ClickEvent, _, cx| {
                         f.changer(Changement::TravailNuit(!r.travail_nuit), cx)
@@ -1326,25 +1326,25 @@ impl FenetreReglages {
             carte(
                 Some("Ask"),
                 vec![ligne(
-                    "Modèle",
+                    bscreen_core::t!("Modèle", "Model"),
                     if r.ask_modele == "local" {
-                        "Sur le Mac (Ollama) : rien ne sort du Mac"
+                        bscreen_core::t!("Sur le Mac (Ollama) : rien ne sort du Mac", "On this Mac (Ollama): nothing leaves the Mac")
                     } else {
-                        "Claude, par ton abonnement (seulement la mémoire de B-Screen, en lecture seule)"
+                        bscreen_core::t!("Claude, par ton abonnement (seulement la mémoire de B-Screen, en lecture seule)", "Claude, through your subscription (only B-Screen's memory, read-only)")
                     },
                     div().flex().flex_row().p(px(2.0)).rounded(px(8.0)).bg(rgba(0x0000002E)).children(modeles),
                 )],
             )
             .into_any_element(),
             carte(
-                Some("Dans la frise"),
+                Some(bscreen_core::t!("Dans la frise", "In the timeline")),
                 vec![bloc(texte_secondaire(
                     "Tape une idée sans ses mots exacts (4 lettres au moins) : les moments proches s'ajoutent aux \
                      résultats, avec le texte trouvé. « @safari », « @hier », « @lundi » filtrent ; Tab montre la grille.",
                 ))],
             )
             .into_any_element(),
-            carte(Some("Ce qu'Ask a retenu"), self.lignes_corrections(cx)).into_any_element(),
+            carte(Some(bscreen_core::t!("Ce qu'Ask a retenu", "What Ask remembered")), self.lignes_corrections(cx)).into_any_element(),
         ]
     }
 
@@ -1360,7 +1360,7 @@ impl FenetreReglages {
             lignes.push(
                 ligne_libre(
                     div().text_size(px(13.5)).child(site.clone()),
-                    bouton(SharedString::from(format!("reinclure-site-{site}")), "Réenregistrer").on_click(cx.listener(
+                    bouton(SharedString::from(format!("reinclure-site-{site}")), bscreen_core::t!("Réenregistrer", "Re-record")).on_click(cx.listener(
                         move |f, _: &ClickEvent, _, cx| f.changer(Changement::ReinclureSite(s.clone()), cx),
                     )),
                 )
@@ -1373,7 +1373,7 @@ impl FenetreReglages {
         };
         lignes.push(
             bloc(
-                champ("nouveau-site", saisie.as_deref(), "Ajouter un site (banque.fr)…", 260.0).on_click(cx.listener(
+                champ("nouveau-site", saisie.as_deref(), bscreen_core::t!("Ajouter un site (banque.fr)…", "Add a site (bank.com)…"), 260.0).on_click(cx.listener(
                     |f, _: &ClickEvent, window, cx| {
                         f.saisie = Some(Saisie::Site(String::new()));
                         f.focus.focus(window);
@@ -1407,8 +1407,8 @@ impl FenetreReglages {
                 ligne(
                     site.clone(),
                     match images {
-                        Some(n) => format!("{} images ces 30 derniers jours", nombre(n)),
-                        None => "Masqué".to_string(),
+                        Some(n) => bscreen_core::tf!("{} images ces 30 derniers jours", "{} images in the last 30 days", nombre(n)),
+                        None => bscreen_core::t!("Masqué", "Hidden").to_string(),
                     },
                     interrupteur(("site-recherche", rang), montre, true, cx.listener(move |f, _: &ClickEvent, _, cx| {
                         let changement = if montre { Changement::CacherSite(s.clone()) } else { Changement::MontrerSite(s.clone()) };
@@ -1424,7 +1424,7 @@ impl FenetreReglages {
         };
         lignes.push(
             bloc(
-                champ("nouveau-site-cache", saisie.as_deref(), "Masquer un autre site…", 260.0).on_click(cx.listener(
+                champ("nouveau-site-cache", saisie.as_deref(), bscreen_core::t!("Masquer un autre site…", "Hide another site…"), 260.0).on_click(cx.listener(
                     |f, _: &ClickEvent, window, cx| {
                         f.saisie = Some(Saisie::SiteCache(String::new()));
                         f.focus.focus(window);
@@ -1445,7 +1445,7 @@ impl FenetreReglages {
         ))
         .into_any_element()];
         if self.etat.corrections.is_empty() {
-            lignes.push(bloc(texte_secondaire("Rien de retenu pour l'instant.")).into_any_element());
+            lignes.push(bloc(texte_secondaire(bscreen_core::t!("Rien de retenu pour l'instant.", "Nothing remembered yet."))).into_any_element());
         }
         for c in self.etat.corrections.clone() {
             let id = c.id;
@@ -1457,7 +1457,7 @@ impl FenetreReglages {
                         .gap(px(3.0))
                         .child(div().text_size(px(13.5)).child(c.texte.clone()))
                         .child(texte_secondaire(c.quand.clone())),
-                    bouton(("oublier-correction", id as usize), "Oublier").on_click(cx.listener(
+                    bouton(("oublier-correction", id as usize), bscreen_core::t!("Oublier", "Forget")).on_click(cx.listener(
                         move |f, _: &ClickEvent, _, cx| {
                             if f.source.oublier_correction(id) {
                                 f.etat.corrections.retain(|c| c.id != id);
@@ -1508,10 +1508,10 @@ impl FenetreReglages {
                                             .truncate()
                                             .child(commande.clone()),
                                     )
-                                    .child(bouton("copier-mcp", "Copier").on_click(cx.listener(
+                                    .child(bouton("copier-mcp", bscreen_core::t!("Copier", "Copy")).on_click(cx.listener(
                                         move |f, _: &ClickEvent, _, cx| {
                                             cx.write_to_clipboard(ClipboardItem::new_string(commande.clone()));
-                                            f.annoncer("Commande copiée", cx);
+                                            f.annoncer(bscreen_core::t!("Commande copiée", "Command copied"), cx);
                                         },
                                     ))),
                             ),
@@ -1522,12 +1522,12 @@ impl FenetreReglages {
             {
                 let page = self.etat.reglages.page_web;
                 carte(
-                    Some("Page web (iPhone)"),
+                    Some(bscreen_core::t!("Page web (iPhone)", "Web page (iPhone)")),
                     vec![
                         ligne(
-                            "Allumer la page web",
-                            format!(
-                                "Chercher et demander depuis un navigateur : 127.0.0.1:{} seulement, jeton obligatoire, jamais les moments privés",
+                            bscreen_core::t!("Allumer la page web", "Turn on the web page"),
+                            bscreen_core::tf!(
+                                "Chercher et demander depuis un navigateur : 127.0.0.1:{} seulement, jeton obligatoire, jamais les moments privés", "Search and ask from a browser: 127.0.0.1:{} only, token required, never private moments",
                                 self.etat.reglages.port_web
                             ),
                             interrupteur("page-web", page, true, cx.listener(move |f, _: &ClickEvent, _, cx| {
@@ -1535,14 +1535,14 @@ impl FenetreReglages {
                             })),
                         ),
                         ligne_libre(
-                            div().flex().flex_col().gap(px(3.0)).child(div().text_size(px(13.5)).child("Sur ce Mac")).child(
-                                texte_secondaire("Ouvre la page dans le navigateur, déjà autorisée"),
+                            div().flex().flex_col().gap(px(3.0)).child(div().text_size(px(13.5)).child(bscreen_core::t!("Sur ce Mac", "On this Mac"))).child(
+                                texte_secondaire(bscreen_core::t!("Ouvre la page dans le navigateur, déjà autorisée", "Opens the page in the browser, already authorised")),
                             ),
-                            bouton("ouvrir-page-web", "Ouvrir la page")
+                            bouton("ouvrir-page-web", bscreen_core::t!("Ouvrir la page", "Open the page"))
                                 .when(!page, |b| b.opacity(0.4))
                                 .on_click(cx.listener(move |f, _: &ClickEvent, _, cx| {
                                     if page && f.source.ouvrir_page_web() {
-                                        f.annoncer("Page ouverte dans le navigateur", cx);
+                                        f.annoncer(bscreen_core::t!("Page ouverte dans le navigateur", "Page opened in the browser"), cx);
                                     }
                                 })),
                         ),
@@ -1551,12 +1551,12 @@ impl FenetreReglages {
                 .into_any_element()
             },
             carte(
-                Some("API locale"),
+                Some(bscreen_core::t!("API locale", "Local API")),
                 vec![
                     ligne(
-                        "Allumer l'API HTTP",
-                        format!(
-                            "127.0.0.1:{} seulement, en lecture seule, jeton obligatoire",
+                        bscreen_core::t!("Allumer l'API HTTP", "Turn on the HTTP API"),
+                        bscreen_core::tf!(
+                            "127.0.0.1:{} seulement, en lecture seule, jeton obligatoire", "127.0.0.1:{} only, read-only, token required",
                             self.etat.reglages.port_api
                         ),
                         interrupteur("api", api, true, cx.listener(move |f, _: &ClickEvent, _, cx| {
@@ -1564,14 +1564,14 @@ impl FenetreReglages {
                         })),
                     ),
                     ligne_libre(
-                        div().flex().flex_col().gap(px(3.0)).child(div().text_size(px(13.5)).child("Jeton")).child(
-                            texte_secondaire("À donner au programme : « Authorization: Bearer … »"),
+                        div().flex().flex_col().gap(px(3.0)).child(div().text_size(px(13.5)).child(bscreen_core::t!("Jeton", "Token"))).child(
+                            texte_secondaire(bscreen_core::t!("À donner au programme : « Authorization: Bearer … »", "To give to the program: “Authorization: Bearer …”")),
                         ),
-                        bouton("copier-jeton", "Copier le jeton")
+                        bouton("copier-jeton", bscreen_core::t!("Copier le jeton", "Copy the token"))
                             .when(!api, |b| b.opacity(0.4))
                             .on_click(cx.listener(move |f, _: &ClickEvent, _, cx| {
                                 if api && f.source.copier_jeton() {
-                                    f.annoncer("Jeton copié", cx);
+                                    f.annoncer(bscreen_core::t!("Jeton copié", "Token copied"), cx);
                                 }
                             })),
                     ),
@@ -1584,7 +1584,7 @@ impl FenetreReglages {
     fn stockage(&mut self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
         let e = &self.etat;
         let jours = e.reglages.archive_jours;
-        let choix: Vec<gpui::AnyElement> = [(0, "Jamais"), (30, "30 jours"), (60, "60 jours"), (90, "90 jours")]
+        let choix: Vec<gpui::AnyElement> = [(0, bscreen_core::t!("Jamais", "Never")), (30, bscreen_core::t!("30 jours", "30 days")), (60, bscreen_core::t!("60 jours", "60 days")), (90, bscreen_core::t!("90 jours", "90 days"))]
             .into_iter()
             .map(|(valeur, nom)| {
                 segment(("archive", valeur as usize), nom, jours == valeur, cx.listener(move |f, _: &ClickEvent, _, cx| {
@@ -1595,49 +1595,49 @@ impl FenetreReglages {
             .collect();
         let a = &e.archive;
         let archive = carte(
-            Some("Archive du homelab"),
+            Some(bscreen_core::t!("Archive du homelab", "Archive server")),
             vec![
                 ligne(
-                    "Le serveur d'archive",
-                    "Les vieilles vidéos et la voix y partent chiffrées ; l'index, le texte et une vignette par scène restent ici",
-                    if a.robot { badge("Robot Teleport prêt", VERT) } else { badge("Robot Teleport absent", ORANGE) },
+                    bscreen_core::t!("Le serveur d'archive", "The archive server"),
+                    bscreen_core::t!("Les vieilles vidéos et la voix y partent chiffrées ; l'index, le texte et une vignette par scène restent ici", "Old videos and voices go there encrypted; the index, text and one thumbnail per scene stay here"),
+                    if a.robot { badge(bscreen_core::t!("Robot Teleport prêt", "Teleport bot ready"), VERT) } else { badge(bscreen_core::t!("Robot Teleport absent", "Teleport bot missing"), ORANGE) },
                 ),
                 ligne(
-                    "Envoyer après",
-                    "Chaque nuit, sur secteur et Mac inactif ; revoir ou réécouter un moment archivé le ramène",
+                    bscreen_core::t!("Envoyer après", "Send after"),
+                    bscreen_core::t!("Chaque nuit, sur secteur et Mac inactif ; revoir ou réécouter un moment archivé le ramène", "Every night, plugged in and Mac idle; viewing or replaying an archived moment brings it back"),
                     div().flex().flex_row().p(px(2.0)).rounded(px(8.0)).bg(rgba(0x0000002E)).children(choix),
                 ),
                 ligne(
-                    "Déjà parti",
+                    bscreen_core::t!("Déjà parti", "Already sent"),
                     match &a.derniere {
-                        Some(quand) => format!("Dernière nuit : {quand}"),
-                        None => "Rien encore : la première nuit viendra quand des vidéos auront passé l'âge".to_string(),
+                        Some(quand) => bscreen_core::tf!("Dernière nuit : {quand}", "Last night: {quand}"),
+                        None => bscreen_core::t!("Rien encore : la première nuit viendra quand des vidéos auront passé l'âge", "Nothing yet: the first night will come when videos are old enough").to_string(),
                     },
-                    valeur(&format!("{} fichier(s) · {}", a.fichiers, a.taille)),
+                    valeur(&bscreen_core::tf!("{} fichier(s) · {}", "{} file(s) · {}", a.fichiers, a.taille)),
                 ),
             ],
         )
         .into_any_element();
         vec![
             carte(
-                Some("Sur le disque"),
+                Some(bscreen_core::t!("Sur le disque", "On disk")),
                 vec![
-                    ligne("Vidéo", "Images de l'écran (HEVC)", valeur(&e.video)),
-                    ligne("Voix", "Passages où quelqu'un parle (AAC)", valeur(&e.voix)),
-                    ligne("Base", "Texte, index, recherche par le sens", valeur(&e.base)),
+                    ligne(bscreen_core::t!("Vidéo", "Video"), bscreen_core::t!("Images de l'écran (HEVC)", "Screen images (HEVC)"), valeur(&e.video)),
+                    ligne(bscreen_core::t!("Voix", "Voices"), bscreen_core::t!("Passages où quelqu'un parle (AAC)", "Passages where someone speaks (AAC)"), valeur(&e.voix)),
+                    ligne(bscreen_core::t!("Base", "Database"), bscreen_core::t!("Texte, index, recherche par le sens", "Text, index, search by meaning"), valeur(&e.base)),
                     ligne(
-                        "Libre sur le Mac",
-                        "B-Screen se met en pause sous 5 Go libres, et repart au-dessus de 8 Go",
+                        bscreen_core::t!("Libre sur le Mac", "Free on the Mac"),
+                        bscreen_core::t!("B-Screen se met en pause sous 5 Go libres, et repart au-dessus de 8 Go", "B-Screen pauses below 5 GB free, and resumes above 8 GB"),
                         valeur(&e.libre),
                     ),
                 ],
             )
             .into_any_element(),
             carte(
-                Some("B-Screen en ce moment"),
+                Some(bscreen_core::t!("B-Screen en ce moment", "B-Screen right now")),
                 vec![
-                    ligne("Processeur", "Moyenne de la dernière minute (objectif : moins de 3 %)", valeur(&e.processeur)),
-                    ligne("Mémoire", "Comme dans le Moniteur d'activité (objectif : moins de 300 Mo)", valeur(&e.memoire)),
+                    ligne(bscreen_core::t!("Processeur", "CPU"), bscreen_core::t!("Moyenne de la dernière minute (objectif : moins de 3 %)", "Average over the last minute (goal: under 3 %)"), valeur(&e.processeur)),
+                    ligne(bscreen_core::t!("Mémoire", "Memory"), bscreen_core::t!("Comme dans le Moniteur d'activité (objectif : moins de 300 Mo)", "As in Activity Monitor (goal: under 300 MB)"), valeur(&e.memoire)),
                 ],
             )
             .into_any_element(),

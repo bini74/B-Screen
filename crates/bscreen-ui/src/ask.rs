@@ -296,6 +296,11 @@ const EXEMPLES: [&str; 3] = [
     "De quoi a-t-on parlé aujourd'hui ?",
     "Quelles pages ai-je lues sur le chiffrement cette semaine ?",
 ];
+const EXEMPLES_EN: [&str; 3] = [
+    "What was I looking at last night?",
+    "What did we talk about today?",
+    "Which pages did I read about encryption this week?",
+];
 
 impl Ask {
     fn new(
@@ -388,7 +393,7 @@ impl Ask {
                 if self.source.commencer_dictee() {
                     self.micro = 1;
                 } else {
-                    self.erreur = Some("Le micro ne répond pas".to_string());
+                    self.erreur = Some(bscreen_core::t!("Le micro ne répond pas", "The microphone doesn't respond").to_string());
                 }
             }
             1 => {
@@ -404,7 +409,7 @@ impl Ask {
                                 ask.vocale = true;
                                 ask.demander(window, cx);
                             }
-                            None => ask.erreur = Some("Rien compris : réessaie".to_string()),
+                            None => ask.erreur = Some(bscreen_core::t!("Rien compris : réessaie", "Didn't catch that: try again").to_string()),
                         }
                         cx.notify();
                     });
@@ -453,7 +458,7 @@ impl Ask {
         );
         if self.arret.is_none() {
             self.etat = Etat::Fini;
-            self.erreur = Some("Claude Code introuvable sur ce Mac".to_string());
+            self.erreur = Some(bscreen_core::t!("Claude Code introuvable sur ce Mac", "Claude Code not found on this Mac").to_string());
         }
         cx.spawn(async move |vue, cx| {
             while let Some(evenement) = reception.next().await {
@@ -634,7 +639,7 @@ impl Ask {
             div()
                 .flex_1()
                 .text_color(rgba(0x3C3C4399))
-                .child("Demander à B-Screen…")
+                .child(bscreen_core::t!("Demander à B-Screen…", "Ask B-Screen…"))
         } else {
             div()
                 .flex_1()
@@ -715,9 +720,10 @@ impl Ask {
                 .text_size(px(12.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(DISCRET))
-                .child("ESSAIE"),
+                .child(bscreen_core::t!("ESSAIE", "TRY")),
         );
-        for (i, exemple) in EXEMPLES.iter().enumerate() {
+        let exemples: &'static [&'static str; 3] = if bscreen_core::langue::anglais() { &EXEMPLES_EN } else { &EXEMPLES };
+        for (i, exemple) in exemples.iter().enumerate() {
             corps = corps.child(
                 div()
                     .id(("exemple", i))
@@ -746,7 +752,7 @@ impl Ask {
                 .lectures
                 .last()
                 .map(|l| format!("{} {}…", nom_outil(&l.outil), l.quoi))
-                .unwrap_or_else(|| "Claude lit ta question…".to_string());
+                .unwrap_or_else(|| bscreen_core::t!("Claude lit ta question…", "Claude is reading your question…").to_string());
             bloc = bloc.child(
                 div()
                     .flex()
@@ -767,7 +773,7 @@ impl Ask {
                     div()
                         .text_size(px(12.5))
                         .text_color(rgb(DISCRET))
-                        .child("Rien n'est parti du Mac : réponse du modèle local"),
+                        .child(bscreen_core::t!("Rien n'est parti du Mac : réponse du modèle local", "Nothing left the Mac: answer from the local model")),
                 );
             }
             return bloc;
@@ -786,8 +792,8 @@ impl Ask {
                 .cursor_pointer()
                 .hover(|s| s.text_color(rgb(TEXTE)))
                 .child(if deplie { "▾" } else { "▸" })
-                .child(format!(
-                    "Parti du Mac vers Claude : ta question et {} lecture{} de ta mémoire ({} caractères)",
+                .child(bscreen_core::tf!(
+                    "Parti du Mac vers Claude : ta question et {} lecture{} de ta mémoire ({} caractères)", "Sent from the Mac to Claude: your question and {} read{} of your memory ({} characters)",
                     envoyes.len(),
                     if envoyes.len() > 1 { "s" } else { "" },
                     nombre(caracteres)
@@ -813,8 +819,8 @@ impl Ask {
                             .text_color(rgb(SECONDAIRE))
                             .cursor_pointer()
                             .hover(|s| s.text_color(rgb(TEXTE)))
-                            .child(format!(
-                                "{} {}  {} · {} caractères",
+                            .child(bscreen_core::tf!(
+                                "{} {}  {} · {} caractères", "{} {}  {} · {} characters",
                                 if ouvert { "▾" } else { "▸" },
                                 nom_outil(&l.outil),
                                 l.quoi,
@@ -922,7 +928,7 @@ impl Ask {
                     .text_size(px(12.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(DISCRET))
-                    .child("SOURCES"),
+                    .child(bscreen_core::t!("SOURCES", "SOURCES")),
             )
             .child(grille)
     }
@@ -950,10 +956,10 @@ impl Ask {
             .border_color(rgba(FILET))
             .text_size(px(12.0))
             .text_color(rgb(SECONDAIRE))
-            .child(touche("↩", if self.etat == Etat::Fini { "Question de suite" } else { "Demander" }))
-            .child(touche("⌘↩", "Ouvrir dans la frise"));
+            .child(touche("↩", if self.etat == Etat::Fini { bscreen_core::t!("Question de suite", "Follow-up question") } else { bscreen_core::t!("Demander", "Ask") }))
+            .child(touche("⌘↩", bscreen_core::t!("Ouvrir dans la frise", "Open in the timeline")));
         if self.etat == Etat::Fini {
-            pied = pied.child(touche("⌘N", "Nouvelle question"));
+            pied = pied.child(touche("⌘N", bscreen_core::t!("Nouvelle question", "New question")));
         }
         if let Some(s) = self.secondes {
             let cout = self
@@ -961,8 +967,8 @@ impl Ask {
                 .as_ref()
                 .filter(|c| c.lus() > 0)
                 .map(|c| {
-                    format!(
-                        " · {} jetons · {}",
+                    bscreen_core::tf!(
+                        " · {} jetons · {}", " · {} tokens · {}",
                         jetons_courts(c.lus() + c.sortie),
                         format!("{:.3} $", c.cout_usd).replace('.', ",")
                     )
@@ -970,7 +976,7 @@ impl Ask {
                 .unwrap_or_default();
             pied = pied.child(div().flex_shrink_0().child(format!("{s:.0} s{cout}")));
         }
-        pied.child(div().ml_auto().child(touche("esc", "Fermer")))
+        pied.child(div().ml_auto().child(touche("esc", bscreen_core::t!("Fermer", "Close"))))
     }
 }
 
@@ -993,7 +999,7 @@ impl Render for Ask {
             corps = corps.px(px(0.0)).pt(px(0.0)).child(self.vide(cx));
         } else {
             let titre = match &self.precedent {
-                Some((avant, _)) if self.etat != Etat::Vide => format!("« {} » — suite de « {avant} »", self.posee),
+                Some((avant, _)) if self.etat != Etat::Vide => bscreen_core::tf!("« {} » — suite de « {avant} »", "“{}” — following “{avant}”", self.posee),
                 _ => format!("« {} »", self.posee),
             };
             corps = corps.child(div().text_size(px(13.0)).text_color(rgb(DISCRET)).child(titre));
@@ -1027,7 +1033,7 @@ impl Render for Ask {
                         .text_size(px(11.0))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(DISCRET))
-                        .child("MODÈLE (CLAUDE, TON ABONNEMENT)"),
+                        .child(bscreen_core::t!("MODÈLE (CLAUDE, TON ABONNEMENT)", "MODEL (CLAUDE, YOUR SUBSCRIPTION)")),
                 );
             for id in ["haiku", "sonnet", "opus", "local"] {
                 if id == "local" {
@@ -1039,7 +1045,7 @@ impl Render for Ask {
                             .text_size(px(11.0))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(DISCRET))
-                            .child("SUR LE MAC (RIEN NE SORT)"),
+                            .child(bscreen_core::t!("SUR LE MAC (RIEN NE SORT)", "ON THIS MAC (NOTHING LEAVES)")),
                     );
                 }
                 let (nom, detail) = nom_modele(id);
@@ -1198,25 +1204,25 @@ fn heure_lisible(quand_ms: i64) -> String {
 /// Le nom d'un modèle et ce qu'il vaut.
 fn nom_modele(id: &str) -> (&'static str, &'static str) {
     match id {
-        "haiku" => ("Rapide", "Haiku : 2 à 5 s, bien pour retrouver"),
-        "opus" => ("Approfondi", "Opus : plus lent, pour les questions difficiles"),
-        "local" => ("Sur le Mac", "Qwen, en local : rien ne sort, mais ≈ 20 s"),
-        _ => ("Équilibré", "Sonnet : rapide et précis"),
+        "haiku" => (bscreen_core::t!("Rapide", "Fast"), bscreen_core::t!("Haiku : 2 à 5 s, bien pour retrouver", "Haiku: 2 to 5 s, good for finding things")),
+        "opus" => (bscreen_core::t!("Approfondi", "Thorough"), bscreen_core::t!("Opus : plus lent, pour les questions difficiles", "Opus: slower, for hard questions")),
+        "local" => (bscreen_core::t!("Sur le Mac", "On this Mac"), bscreen_core::t!("Qwen, en local : rien ne sort, mais ≈ 20 s", "Qwen, local: nothing leaves, but ≈ 20 s")),
+        _ => (bscreen_core::t!("Équilibré", "Balanced"), bscreen_core::t!("Sonnet : rapide et précis", "Sonnet: fast and accurate")),
     }
 }
 
 /// Le nom d'un outil de la mémoire, pour le dire (« Regarde l'activité »).
 fn nom_outil(outil: &str) -> &'static str {
     match outil {
-        "contexte" => "Prépare le contexte",
-        "local" => "Le modèle local lit et répond",
-        "chercher" => "Cherche",
-        "chercher_par_le_sens" => "Cherche par le sens",
-        "activite" => "Regarde l'activité",
-        "voix" => "Écoute ce qui a été dit",
-        "recherches" => "Regarde tes recherches",
-        "ecran" => "Lit l'écran",
-        _ => "Lit la mémoire",
+        "contexte" => bscreen_core::t!("Prépare le contexte", "Preparing the context"),
+        "local" => bscreen_core::t!("Le modèle local lit et répond", "The local model reads and answers"),
+        "chercher" => bscreen_core::t!("Cherche", "Searching"),
+        "chercher_par_le_sens" => bscreen_core::t!("Cherche par le sens", "Searching by meaning"),
+        "activite" => bscreen_core::t!("Regarde l'activité", "Looking at activity"),
+        "voix" => bscreen_core::t!("Écoute ce qui a été dit", "Listening to what was said"),
+        "recherches" => bscreen_core::t!("Regarde tes recherches", "Looking at your searches"),
+        "ecran" => bscreen_core::t!("Lit l'écran", "Reading the screen"),
+        _ => bscreen_core::t!("Lit la mémoire", "Reading the memory"),
     }
 }
 

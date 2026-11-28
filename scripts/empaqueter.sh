@@ -4,6 +4,7 @@
 #   scripts/empaqueter.sh            version optimisée
 #   scripts/empaqueter.sh debug      version de développement (compile plus vite)
 #   scripts/empaqueter.sh … --lancer  relance l'app une fois installée
+#   scripts/empaqueter.sh … --sans-installer  fabrique seulement target/B-Screen.app (pour publier)
 #
 # La signature utilise le certificat « Apple Development » : sa signature reste la même
 # d'une compilation à l'autre, donc macOS garde les autorisations (écran, micro, accessibilité).
@@ -12,11 +13,13 @@ cd "$(dirname "$0")/.."
 
 MODE=release
 LANCER=0
+INSTALLER=1
 for argument in "$@"; do
 	case "$argument" in
 		debug) MODE=debug ;;
 		release) MODE=release ;;
 		--lancer) LANCER=1 ;;
+		--sans-installer) INSTALLER=0 ;;
 		*) echo "argument inconnu : $argument" >&2; exit 2 ;;
 	esac
 done
@@ -101,6 +104,10 @@ codesign --force --options runtime $HORODATAGE \
 	--entitlements assets/B-Screen.entitlements \
 	--sign "$IDENTITE" "$APP"
 codesign --verify --strict "$APP"
+if [[ "$INSTALLER" == 0 ]]; then
+	echo "fabriquée : $APP ($VERSION, build $BUILD, $MODE)"
+	exit 0
+fi
 
 # Remplace la version installée (on arrête d'abord celle qui tourne).
 # Arrêt propre (SIGTERM) : B-Screen termine la vidéo en cours avant de quitter.

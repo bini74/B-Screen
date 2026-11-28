@@ -211,6 +211,60 @@ fn inventaire(racine: &Path) -> Result<Vec<(PathBuf, u64)>> {
     Ok(liste)
 }
 
+/// Premier lancement (l'accueil) : tire une clé de secours au hasard (200 bits), crée l'image
+/// chiffrée avec elle, l'ouvre, range la clé dans le Trousseau et pose la marque. Rend la clé de
+/// secours, à montrer une seule fois : elle n'est écrite nulle part ailleurs.
+pub fn creer() -> Result<String> {
+    if chemins::chiffrement_actif() || chemins::image_chiffree().exists() {
+        bail!("le coffre existe déjà");
+    }
+    let mut octets = [0u8; 25];
+    security_framework::random::SecRandom::default()
+        .copy_bytes(&mut octets)
+        .map_err(|e| anyhow::anyhow!("tirage de la clé impossible : {e}"))?;
+    let cle = cle_depuis(&octets).context("clé tirée mal formée")?;
+    std::fs::create_dir_all(chemins::support())?;
+    let image = chemins::image_chiffree();
+    let mut hdiutil = Command::new("/usr/bin/hdiutil")
+        .args(["create", "-quiet", "-type", "SPARSEBUNDLE", "-fs", "APFS", "-size", "2t"])
+        .args(["-encryption", "AES-256", "-stdinpass", "-volname", "B-Screen"])
+        .arg(&image)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("hdiutil introuvable")?;
+    if let Some(mut entree) = hdiutil.stdin.take() {
+        entree.write_all(cle.as_bytes())?;
+        entree.write_all(b"\0")?;
+    }
+    let sortie = hdiutil.wait_with_output()?;
+    if !sortie.status.success() {
+        bail!("création de l'image impossible : {}", String::from_utf8_lossy(&sortie.stderr).trim());
+    }
+    monter(&cle)?;
+    ranger_cle(&cle)?;
+    std::fs::write(chemins::marque_chiffrement(), b"")?;
+    tracing::info!("coffre chiffré créé et ouvert");
+    Ok(cle)
+}
+
+/// 25 octets = 200 bits = 40 caractères de 5 bits (alphabet de Crockford), en 8 groupes de 5.
+fn cle_depuis(octets: &[u8; 25]) -> Option<String> {
+    let alphabet: Vec<char> = ALPHABET.chars().collect();
+    let mut brute = String::with_capacity(40);
+    let (mut tampon, mut bits) = (0u32, 0u32);
+    for &octet in octets {
+        tampon = ((tampon << 8) | u32::from(octet)) & 0xFFFF;
+        bits += 8;
+        while bits >= 5 {
+            bits -= 5;
+            brute.push(alphabet[((tampon >> bits) & 31) as usize]);
+        }
+    }
+    normaliser(&brute)
+}
+
 /// Migration (B-Screen arrêté) : copie le dossier en clair dans l'image chiffrée, vérifie que
 /// tout est là (mêmes fichiers, mêmes tailles), range la clé dans le Trousseau, puis pose la
 /// marque qui fait passer B-Screen sur l'image. Les originaux en clair ne sont PAS effacés.
@@ -264,6 +318,18 @@ pub fn effacer_clair() -> Result<usize> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn cle_tiree() {
+        let zero = super::cle_depuis(&[0u8; 25]).unwrap();
+        assert_eq!(zero, "00000-00000-00000-00000-00000-00000-00000-00000");
+        let plein = super::cle_depuis(&[0xFF; 25]).unwrap();
+        assert_eq!(plein, "ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ");
+        let k = super::cle_depuis(&[0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE, 0xF0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]).unwrap();
+        assert_eq!(super::normaliser(&k).as_deref(), Some(k.as_str()));
+        assert!(k.starts_with("28T5C"), "{k}");
+    }
+
     use super::*;
 
     // Clé inventée pour les essais (aucun rapport avec une vraie clé).

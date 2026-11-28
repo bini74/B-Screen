@@ -207,20 +207,20 @@ const LARGEUR_COTE: f32 = 214.0;
 const BANDE_HAUTE: f32 = 52.0;
 
 // Couleurs du style Verre (celles de la frise : système d'Apple en sombre).
-const BLANC: u32 = 0xFFFFFF;
-const BLEU: u32 = 0x0A84FF;
-const ROUGE: u32 = 0xFF453A;
-const VERT: u32 = 0x30D158;
-const ORANGE: u32 = 0xFF9F0A;
-const SECONDAIRE: u32 = 0xEBEBF599;
-const TERTIAIRE: u32 = 0xEBEBF566;
-const FOND: u32 = 0x1E1E20;
-const FOND_COTE: u32 = 0x161618;
-const CARTE: u32 = 0xFFFFFF0D;
-const FILET: u32 = 0xFFFFFF14;
-const CHOISI: u32 = 0xFFFFFF1F;
-const BOUTON: u32 = 0xFFFFFF1F;
-const BOUTON_SURVOL: u32 = 0xFFFFFF33;
+pub(crate) const BLANC: u32 = 0xFFFFFF;
+pub(crate) const BLEU: u32 = 0x0A84FF;
+pub(crate) const ROUGE: u32 = 0xFF453A;
+pub(crate) const VERT: u32 = 0x30D158;
+pub(crate) const ORANGE: u32 = 0xFF9F0A;
+pub(crate) const SECONDAIRE: u32 = 0xEBEBF599;
+pub(crate) const TERTIAIRE: u32 = 0xEBEBF566;
+pub(crate) const FOND: u32 = 0x1E1E20;
+pub(crate) const FOND_COTE: u32 = 0x161618;
+pub(crate) const CARTE: u32 = 0xFFFFFF0D;
+pub(crate) const FILET: u32 = 0xFFFFFF14;
+pub(crate) const CHOISI: u32 = 0xFFFFFF1F;
+pub(crate) const BOUTON: u32 = 0xFFFFFF1F;
+pub(crate) const BOUTON_SURVOL: u32 = 0xFFFFFF33;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Section {
@@ -1655,7 +1655,7 @@ fn icone_section(s: Section) -> gpui::AnyElement {
 }
 
 /// Une carte (groupe de lignes) avec son titre au-dessus.
-fn carte(titre: Option<&str>, lignes: Vec<impl IntoElement>) -> gpui::Div {
+pub(crate) fn carte(titre: Option<&str>, lignes: Vec<impl IntoElement>) -> gpui::Div {
     let mut corps = div()
         .flex()
         .flex_col()
@@ -1684,7 +1684,7 @@ fn carte(titre: Option<&str>, lignes: Vec<impl IntoElement>) -> gpui::Div {
 }
 
 /// Une ligne : titre et détail à gauche, la commande à droite.
-fn ligne(titre: impl Into<SharedString>, detail: impl Into<SharedString>, commande: impl IntoElement) -> gpui::Div {
+pub(crate) fn ligne(titre: impl Into<SharedString>, detail: impl Into<SharedString>, commande: impl IntoElement) -> gpui::Div {
     ligne_libre(
         div()
             .flex()
@@ -1696,7 +1696,7 @@ fn ligne(titre: impl Into<SharedString>, detail: impl Into<SharedString>, comman
     )
 }
 
-fn ligne_libre(gauche: impl IntoElement, droite: impl IntoElement) -> gpui::Div {
+pub(crate) fn ligne_libre(gauche: impl IntoElement, droite: impl IntoElement) -> gpui::Div {
     div()
         .flex()
         .flex_row()
@@ -1710,17 +1710,17 @@ fn ligne_libre(gauche: impl IntoElement, droite: impl IntoElement) -> gpui::Div 
 }
 
 /// Un bloc libre dans une carte (texte, puces…).
-fn bloc(contenu: impl IntoElement) -> gpui::Div {
+pub(crate) fn bloc(contenu: impl IntoElement) -> gpui::Div {
     div().px(px(16.0)).py(px(12.0)).child(contenu)
 }
 
-fn texte_secondaire(texte: impl Into<SharedString>) -> gpui::Div {
+pub(crate) fn texte_secondaire(texte: impl Into<SharedString>) -> gpui::Div {
     div().text_size(px(12.0)).text_color(rgba(SECONDAIRE)).child(insecables(&texte.into()))
 }
 
 /// Espaces insécables à la française : « ; », « : », « ? », « ! » et les guillemets ne passent
 /// jamais seuls à la ligne.
-fn insecables(texte: &str) -> String {
+pub(crate) fn insecables(texte: &str) -> String {
     texte
         .replace(" ;", "\u{202F};")
         .replace(" :", "\u{A0}:")
@@ -1731,7 +1731,7 @@ fn insecables(texte: &str) -> String {
 }
 
 /// Un interrupteur façon macOS (bleu quand il est allumé).
-fn interrupteur(
+pub(crate) fn interrupteur(
     id: impl Into<gpui::ElementId>,
     allume: bool,
     actif: bool,
@@ -1753,7 +1753,7 @@ fn interrupteur(
 }
 
 /// Un morceau de choix segmenté (« 30 jours | 90 jours | … »).
-fn segment(
+pub(crate) fn segment(
     id: impl Into<gpui::ElementId>,
     nom: &'static str,
     choisi: bool,
@@ -1772,7 +1772,7 @@ fn segment(
         .child(nom)
 }
 
-fn bouton(id: impl Into<gpui::ElementId>, texte: &'static str) -> gpui::Stateful<gpui::Div> {
+pub(crate) fn bouton(id: impl Into<gpui::ElementId>, texte: &'static str) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .px(px(12.0))
@@ -1787,7 +1787,7 @@ fn bouton(id: impl Into<gpui::ElementId>, texte: &'static str) -> gpui::Stateful
 }
 
 /// Un champ de saisie : le texte tapé (avec un curseur) s'il a le clavier, sinon l'invitation.
-fn champ(
+pub(crate) fn champ(
     id: impl Into<gpui::ElementId>,
     saisie: Option<&str>,
     invitation: &'static str,
@@ -1843,7 +1843,7 @@ fn puce_discrete(texte: String) -> gpui::Div {
         .child(texte)
 }
 
-fn badge(texte: &'static str, couleur: u32) -> gpui::Div {
+pub(crate) fn badge(texte: &'static str, couleur: u32) -> gpui::Div {
     div()
         .px(px(9.0))
         .py(px(3.0))

@@ -11,6 +11,7 @@ use bscreen_core::image::ImageBgra;
 use bscreen_store::Base;
 use bscreen_core::reglages::Changement;
 use bscreen_ui::frise::{self, Moment, Passage, SourceFrise, Trouvee, VoixChoisie};
+use bscreen_ui::accueil::{self, SourceAccueil};
 use bscreen_ui::ask::{self, SourceAsk};
 use bscreen_ui::reglages::{self, AppConnue, EtatReglages, Personne, SourceReglages};
 use futures::StreamExt;
@@ -32,129 +33,162 @@ enum Demande {
 const PERIODE_FRISE_MS: i64 = 7 * 24 * 3600 * 1000;
 
 pub fn lancer() -> Result<()> {
+    // Mode d'essai : `open --env BSCREEN_ESSAI_ACCUEIL=fr B-Screen.app` photographie l'accueil (sans
+    // rien garder ni créer), même si B-Screen tourne déjà, puis s'arrête.
+    if let Ok(langue) = std::env::var("BSCREEN_ESSAI_ACCUEIL") {
+        Application::new().run(move |cx: &mut App| {
+            bscreen_macos::app::mode_agent();
+            accueil::essai_photos(cx, Arc::new(SourceAccueilEssai::default()), &langue);
+        });
+        return Ok(());
+    }
     if bscreen_macos::app::deja_lancee() {
         bail!("B-Screen tourne déjà");
     }
     arret_propre_sur_signal();
     Application::new().run(|cx: &mut App| {
         bscreen_macos::app::mode_agent();
-        // Données chiffrées : ouvrir l'image avant tout (clé du Trousseau, sinon clé de secours).
-        if let Err(e) = bscreen_macos::coffre::ouvrir(true) {
-            tracing::error!(%e, "données chiffrées fermées : B-Screen s'arrête sans rien enregistrer");
-            cx.quit();
+        let r = bscreen_macos::barre::reglages();
+        bscreen_macos::vivants::appliquer(&r);
+        if accueil_a_faire(&r) {
+            tracing::info!("premier lancement : l'accueil");
+            let _ = accueil::ouvrir(cx, Arc::new(SourceAccueilMac), Box::new(demarrer));
             return;
         }
-        // Recherche par le sens : indexation de fond (secteur + Mac inactif) et questions.
-        bscreen_macos::sens::demarrer();
-        // Recherche dans les images : une image par scène, regardée en fond, et questions.
-        bscreen_macos::images::demarrer_avec(true);
-        // La page web (chercher et demander depuis l'iPhone), si Julien l'a allumée.
-        let _ = bscreen_macos::barre::PAGE_WEB.set(crate::web::changer);
-        let reglages = bscreen_macos::barre::reglages();
-        if reglages.page_web {
-            crate::web::demarrer(reglages.port_web);
+        if r.accueil_fait == 0 {
+            // Installation d'avant l'accueil (des données déjà là) : rien à redemander.
+            bscreen_macos::barre::changer(bscreen_core::reglages::Changement::AccueilFait(accueil::VERSION_CONTRAT));
         }
-        // Quitter (menu, extinction du Mac) : les vidéos en cours sont terminées proprement.
-        cx.on_app_quit(|_| {
-            bscreen_macos::moteur::arreter();
-            // Le serveur Ollama lancé pour Ask (s'il l'a été par B-Screen) s'arrête avec lui.
-            bscreen_macos::ollama::arreter();
-            async {}
-        })
-        .detach();
-        frise::lier_touches(cx);
-        reglages::lier_touches(cx);
-        ask::lier_touches(cx);
-
-        // Le menu et le trackpad parlent hors de gpui : on fait passer leurs demandes par un canal.
-        let (envoi, mut reception) = mpsc::unbounded::<Demande>();
-        let envoi_menu = envoi.clone();
-        let envoi_reglages = envoi.clone();
-        let envoi_ask = envoi.clone();
-        if let Err(e) = bscreen_macos::app::demarrer_services(
-            move || {
-                let _ = envoi_menu.unbounded_send(Demande::OuvrirFrise(Instant::now()));
-            },
-            move || {
-                let _ = envoi_reglages.unbounded_send(Demande::OuvrirReglages);
-            },
-            move || {
-                let _ = envoi_ask.unbounded_send(Demande::OuvrirAsk(Instant::now()));
-            },
-        ) {
-            tracing::error!(%e, "services");
-        }
-        // Raccourcis globaux : ⌥Espace ouvre (ou ferme) la frise, ⌥⇧A Ask, depuis n'importe quelle app.
-        raccourci_frise(envoi.clone());
-        signaux_d_essai(envoi.clone());
-
-        let pincement = bscreen_macos::gestes::Pincement::ecouter(move |agrandissement| {
-            let _ = envoi.unbounded_send(Demande::Pincer(agrandissement));
-        });
-        // Le pincement est écouté toute la vie de l'app.
-        std::mem::forget(pincement);
-
-        // Mode d'essai : `open --env BSCREEN_ESSAI_FRISE=6 B-Screen.app` ouvre la frise 6 s puis la referme.
-        if let Some(secondes) = std::env::var("BSCREEN_ESSAI_FRISE")
-            .ok()
-            .and_then(|s| s.parse::<u64>().ok())
-        {
-            tracing::info!(secondes, "essai de la frise");
-            frise::ouvrir(cx, Arc::new(SourceMac));
-            cx.spawn(async move |cx| {
-                cx.background_executor()
-                    .timer(std::time::Duration::from_secs(secondes))
-                    .await;
-                let _ = cx.update(|cx| {
-                    for fenetre in cx.windows() {
-                        let _ = fenetre.update(cx, |_, window, _| window.remove_window());
-                    }
-                });
-                tracing::info!("essai de la frise terminé");
-            })
-            .detach();
-        }
-
-        // Mode d'essai : `BSCREEN_ESSAI_RECHERCHE="bar"` : la frise cherche, montre ses endroits et
-        // les photographie (dans BSCREEN_PHOTOS).
-        if let Ok(requete) = std::env::var("BSCREEN_ESSAI_RECHERCHE") {
-            frise::essai_recherche(cx, Arc::new(SourceMac), requete);
-        }
-        // Mode d'essai : `open --env BSCREEN_ESSAI_REGLAGES=1 B-Screen.app` ouvre les réglages au lancement.
-        // `BSCREEN_ESSAI_ASK="question"` : Ask photographié pendant qu'il répond (dans BSCREEN_PHOTOS).
-        if let Ok(question) = std::env::var("BSCREEN_ESSAI_ASK") {
-            ask::essai_photos(cx, Arc::new(SourceAskMac), Arc::new(SourceMac), question);
-        }
-        match std::env::var("BSCREEN_ESSAI_REGLAGES").as_deref() {
-            // `BSCREEN_ESSAI_REGLAGES=photos` : chaque partie photographiée dans BSCREEN_PHOTOS.
-            Ok("photos") => reglages::essai_photos(cx, Arc::new(SourceReglagesMac)),
-            Ok(_) => reglages::ouvrir(cx, Arc::new(SourceReglagesMac)),
-            Err(_) => {}
-        }
-
-        cx.spawn(async move |cx| {
-            while let Some(demande) = reception.next().await {
-                let _ = cx.update(|cx| match demande {
-                    Demande::OuvrirFrise(quand) => {
-                        noter_attente(quand, "frise");
-                        frise::basculer(cx, Arc::new(SourceMac));
-                    }
-                    Demande::OuvrirReglages => reglages::ouvrir(cx, Arc::new(SourceReglagesMac)),
-                    Demande::OuvrirAsk(quand) => {
-                        noter_attente(quand, "Ask");
-                        ask::basculer(cx, Arc::new(SourceAskMac), Arc::new(SourceMac));
-                    }
-                    Demande::Pincer(agrandissement) => frise::pincer(cx, agrandissement),
-                    Demande::BasculerPause => {
-                        let pause = !bscreen_macos::barre::reglages().pause;
-                        bscreen_macos::barre::changer(bscreen_core::reglages::Changement::Pause(pause));
-                    }
-                });
-            }
-        })
-        .detach();
+        demarrer(cx);
     });
     Ok(())
+}
+
+/// Premier lancement : ni réglage « accueil fait », ni données (chiffrées ou non).
+fn accueil_a_faire(r: &bscreen_core::reglages::Reglages) -> bool {
+    r.accueil_fait == 0
+        && !chemins::chiffrement_actif()
+        && !chemins::image_chiffree().exists()
+        && !chemins::dossier_clair().join("index.sqlite").exists()
+}
+
+/// Démarre B-Screen : coffre chiffré, recherche, menu, raccourcis, capture.
+fn demarrer(cx: &mut App) {
+    // Données chiffrées : ouvrir l'image avant tout (clé du Trousseau, sinon clé de secours).
+    if let Err(e) = bscreen_macos::coffre::ouvrir(true) {
+        tracing::error!(%e, "données chiffrées fermées : B-Screen s'arrête sans rien enregistrer");
+        cx.quit();
+        return;
+    }
+    // Recherche par le sens : indexation de fond (secteur + Mac inactif) et questions.
+    bscreen_macos::sens::demarrer();
+    // Recherche dans les images : une image par scène, regardée en fond, et questions.
+    bscreen_macos::images::demarrer_avec(true);
+    // La page web (chercher et demander depuis l'iPhone), si Julien l'a allumée.
+    let _ = bscreen_macos::barre::PAGE_WEB.set(crate::web::changer);
+    let reglages = bscreen_macos::barre::reglages();
+    if reglages.page_web {
+        crate::web::demarrer(reglages.port_web);
+    }
+    // Quitter (menu, extinction du Mac) : les vidéos en cours sont terminées proprement.
+    cx.on_app_quit(|_| {
+        bscreen_macos::moteur::arreter();
+        // Le serveur Ollama lancé pour Ask (s'il l'a été par B-Screen) s'arrête avec lui.
+        bscreen_macos::ollama::arreter();
+        async {}
+    })
+    .detach();
+    frise::lier_touches(cx);
+    reglages::lier_touches(cx);
+    ask::lier_touches(cx);
+
+    // Le menu et le trackpad parlent hors de gpui : on fait passer leurs demandes par un canal.
+    let (envoi, mut reception) = mpsc::unbounded::<Demande>();
+    let envoi_menu = envoi.clone();
+    let envoi_reglages = envoi.clone();
+    let envoi_ask = envoi.clone();
+    if let Err(e) = bscreen_macos::app::demarrer_services(
+        move || {
+            let _ = envoi_menu.unbounded_send(Demande::OuvrirFrise(Instant::now()));
+        },
+        move || {
+            let _ = envoi_reglages.unbounded_send(Demande::OuvrirReglages);
+        },
+        move || {
+            let _ = envoi_ask.unbounded_send(Demande::OuvrirAsk(Instant::now()));
+        },
+    ) {
+        tracing::error!(%e, "services");
+    }
+    // Raccourcis globaux : ⌥Espace ouvre (ou ferme) la frise, ⌥⇧A Ask, depuis n'importe quelle app.
+    raccourci_frise(envoi.clone());
+    signaux_d_essai(envoi.clone());
+
+    let pincement = bscreen_macos::gestes::Pincement::ecouter(move |agrandissement| {
+        let _ = envoi.unbounded_send(Demande::Pincer(agrandissement));
+    });
+    // Le pincement est écouté toute la vie de l'app.
+    std::mem::forget(pincement);
+
+    // Mode d'essai : `open --env BSCREEN_ESSAI_FRISE=6 B-Screen.app` ouvre la frise 6 s puis la referme.
+    if let Some(secondes) = std::env::var("BSCREEN_ESSAI_FRISE")
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+    {
+        tracing::info!(secondes, "essai de la frise");
+        frise::ouvrir(cx, Arc::new(SourceMac));
+        cx.spawn(async move |cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(secondes))
+                .await;
+            let _ = cx.update(|cx| {
+                for fenetre in cx.windows() {
+                    let _ = fenetre.update(cx, |_, window, _| window.remove_window());
+                }
+            });
+            tracing::info!("essai de la frise terminé");
+        })
+        .detach();
+    }
+
+    // Mode d'essai : `BSCREEN_ESSAI_RECHERCHE="bar"` : la frise cherche, montre ses endroits et
+    // les photographie (dans BSCREEN_PHOTOS).
+    if let Ok(requete) = std::env::var("BSCREEN_ESSAI_RECHERCHE") {
+        frise::essai_recherche(cx, Arc::new(SourceMac), requete);
+    }
+    // Mode d'essai : `open --env BSCREEN_ESSAI_REGLAGES=1 B-Screen.app` ouvre les réglages au lancement.
+    // `BSCREEN_ESSAI_ASK="question"` : Ask photographié pendant qu'il répond (dans BSCREEN_PHOTOS).
+    if let Ok(question) = std::env::var("BSCREEN_ESSAI_ASK") {
+        ask::essai_photos(cx, Arc::new(SourceAskMac), Arc::new(SourceMac), question);
+    }
+    match std::env::var("BSCREEN_ESSAI_REGLAGES").as_deref() {
+        // `BSCREEN_ESSAI_REGLAGES=photos` : chaque partie photographiée dans BSCREEN_PHOTOS.
+        Ok("photos") => reglages::essai_photos(cx, Arc::new(SourceReglagesMac)),
+        Ok(_) => reglages::ouvrir(cx, Arc::new(SourceReglagesMac)),
+        Err(_) => {}
+    }
+
+    cx.spawn(async move |cx| {
+        while let Some(demande) = reception.next().await {
+            let _ = cx.update(|cx| match demande {
+                Demande::OuvrirFrise(quand) => {
+                    noter_attente(quand, "frise");
+                    frise::basculer(cx, Arc::new(SourceMac));
+                }
+                Demande::OuvrirReglages => reglages::ouvrir(cx, Arc::new(SourceReglagesMac)),
+                Demande::OuvrirAsk(quand) => {
+                    noter_attente(quand, "Ask");
+                    ask::basculer(cx, Arc::new(SourceAskMac), Arc::new(SourceMac));
+                }
+                Demande::Pincer(agrandissement) => frise::pincer(cx, agrandissement),
+                Demande::BasculerPause => {
+                    let pause = !bscreen_macos::barre::reglages().pause;
+                    bscreen_macos::barre::changer(bscreen_core::reglages::Changement::Pause(pause));
+                }
+            });
+        }
+    })
+    .detach();
 }
 
 /// La recherche de la frise (sur son fil à elle, jamais le fil principal) : mots entiers d'abord,
@@ -908,6 +942,100 @@ fn arret_propre_sur_signal() {
 }
 
 /// Ce dont la fenêtre de réglages a besoin, pris dans la couche macOS.
+/// Ce dont l'accueil a besoin : réglages, contrat, autorisations, coffre chiffré.
+struct SourceAccueilMac;
+
+impl SourceAccueil for SourceAccueilMac {
+    fn reglages(&self) -> bscreen_core::reglages::Reglages {
+        bscreen_macos::barre::reglages()
+    }
+
+    fn changer(&self, changement: Changement) -> bool {
+        let fait = bscreen_macos::barre::changer(changement);
+        // Pas encore de menu : la langue et le prénom sont posés ici.
+        bscreen_macos::vivants::appliquer(&bscreen_macos::barre::reglages());
+        fait
+    }
+
+    fn prenom_du_mac(&self) -> String {
+        bscreen_core::langue::premier_mot(&bscreen_macos::vivants::nom_du_compte())
+    }
+
+    fn contrat(&self) -> String {
+        if bscreen_core::langue::anglais() {
+            include_str!("../../../assets/cluf/en.md").to_string()
+        } else {
+            include_str!("../../../assets/cluf/fr.md").to_string()
+        }
+    }
+
+    fn autorisations(&self) -> Vec<(String, String, bool, bool)> {
+        use bscreen_macos::autorisations::{Autorisation, Etat};
+        Autorisation::TOUTES
+            .iter()
+            .map(|a| {
+                let etat = a.etat();
+                (a.nom().to_string(), a.raison().to_string(), etat.accordee(), etat == Etat::Refusee)
+            })
+            .collect()
+    }
+
+    fn autorisation(&self, rang: usize) {
+        SourceReglagesMac.autorisation(rang);
+    }
+
+    fn creer_coffre(&self) -> Result<String, String> {
+        bscreen_macos::coffre::creer().map_err(|e| e.to_string())
+    }
+
+    fn icone_app(&self, identifiant: &str) -> Option<ImageBgra> {
+        SourceReglagesMac.icone_app(identifiant)
+    }
+}
+
+/// L'accueil en essai : les réglages ne vivent qu'en mémoire, aucun coffre n'est créé.
+#[derive(Default)]
+struct SourceAccueilEssai(std::sync::Mutex<bscreen_core::reglages::Reglages>);
+
+impl SourceAccueil for SourceAccueilEssai {
+    fn reglages(&self) -> bscreen_core::reglages::Reglages {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn changer(&self, changement: Changement) -> bool {
+        let mut r = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let fait = r.appliquer(&changement);
+        bscreen_core::langue::fixer(&r.langue, &bscreen_macos::vivants::langue_du_mac());
+        fait
+    }
+
+    fn prenom_du_mac(&self) -> String {
+        "Camille".to_string()
+    }
+
+    fn contrat(&self) -> String {
+        SourceAccueilMac.contrat()
+    }
+
+    fn autorisations(&self) -> Vec<(String, String, bool, bool)> {
+        SourceAccueilMac.autorisations()
+    }
+
+    fn autorisation(&self, _rang: usize) {}
+
+    fn creer_coffre(&self) -> Result<String, String> {
+        Err("essai".to_string())
+    }
+
+    fn icone_app(&self, identifiant: &str) -> Option<ImageBgra> {
+        SourceReglagesMac.icone_app(identifiant)
+    }
+
+    fn photographier(&self, vue: *mut c_void, nom: &str) {
+        SourceReglagesMac.photographier(vue, nom);
+    }
+}
+
 struct SourceReglagesMac;
 
 impl SourceReglages for SourceReglagesMac {

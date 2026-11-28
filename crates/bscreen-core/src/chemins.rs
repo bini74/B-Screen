@@ -6,7 +6,7 @@ fn maison() -> PathBuf {
     dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
 }
 
-fn support() -> PathBuf {
+pub fn support() -> PathBuf {
     dirs::data_dir().unwrap_or_else(|| maison().join("Library/Application Support"))
 }
 

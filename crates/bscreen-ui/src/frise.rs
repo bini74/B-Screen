@@ -46,7 +46,8 @@ actions!(
         JourPrecedent,
         JourSuivant,
         PassagePrecedent,
-        PassageSuivant
+        PassageSuivant,
+        Dicter
     ]
 );
 
@@ -102,6 +103,16 @@ pub trait SourceFrise: Send + Sync + 'static {
     fn quand_ouverte(&self);
     /// Une recherche commence (champ ouvert) : les modèles de recherche peuvent se préparer.
     fn preparer_recherche(&self) {}
+    /// Recherche à la voix : commencer à enregistrer ; faux si le micro ne répond pas.
+    fn commencer_dictee(&self) -> bool {
+        false
+    }
+    /// Arrêter et transcrire (sur le Mac ; bloque : appelé hors du fil principal).
+    fn finir_dictee(&self) -> Option<String> {
+        None
+    }
+    /// Abandonner l'enregistrement en cours (Échap), sans rien transcrire.
+    fn annuler_dictee(&self) {}
     /// Les sites masqués dans la recherche (réglages) : leurs moments ne sont pas des résultats.
     fn sites_caches(&self) -> Vec<String> {
         Vec::new()
@@ -238,6 +249,7 @@ const AIDE: &[(&str, &[(&str, &str)])] = &[
         "Rechercher",
         &[
             ("Une lettre", "Ouvrir la recherche"),
+            ("⌘D ou 🎙", "Chercher à la voix (⌘D encore pour finir)"),
             ("↓ ou Entrée", "Endroit suivant"),
             ("↑ ou ⇧Entrée", "Endroit précédent"),
             ("Tab", "Tous les endroits en grille"),
@@ -258,6 +270,7 @@ const AIDE: &[(&str, &[(&str, &str)])] = &[
         &[
             ("Entrée", "Poser la question (ou une question de suite)"),
             ("⌘N", "Repartir de zéro"),
+            ("⌘D ou 🎙", "La question à la voix (⌘D encore pour la poser)"),
             ("⌘Entrée", "Ouvrir le moment cité dans la frise"),
             ("Pastille", "Rapide, Équilibré, Approfondi, Sur le Mac"),
             ("Échap", "Fermer (l'échange reste 30\u{a0}min)"),
@@ -559,6 +572,8 @@ pub fn lier_touches(cx: &mut App) {
         // Espace : écouter ce qui a été dit à ce moment (ou arrêter).
         KeyBinding::new("space", Ecouter, Some("Frise && !Recherche && !Nommage")),
         KeyBinding::new("cmd-w", Fermer, Some("Frise")),
+        // ⌘D : chercher à la voix (dans la recherche aussi).
+        KeyBinding::new("cmd-d", Dicter, Some("Frise && !Nommage")),
         KeyBinding::new("left", Precedent, Some("Frise && !Recherche && !Nommage")),
         KeyBinding::new("right", Suivant, Some("Frise && !Recherche && !Nommage")),
         // Suppression : ⌥⌫ l'image en cours (ou la sélection), ⌫ / ⌦ la sélection seulement (en
@@ -953,6 +968,8 @@ pub struct Frise {
     focus_nommage: FocusHandle,
     recherche_ouverte: bool,
     recherche: String,
+    /// Recherche à la voix : 0 rien, 1 enregistre, 2 transcrit.
+    micro: u8,
     resultats: Vec<usize>,
     resultats_ids: HashSet<i64>,
     /// Le texte cherché part sur le fil de recherche (la base et le sens : 0,1 à 0,4 s, qui
@@ -979,6 +996,8 @@ pub struct Frise {
     grille_ouverte: bool,
     /// L'aide (touche ?) : tous les raccourcis.
     aide_ouverte: bool,
+    /// Ce que dit le micro quand la recherche à la voix n'a rien donné.
+    note_micro: Option<&'static str>,
     _reception: Task<()>,
 }
 
@@ -1158,6 +1177,7 @@ impl Frise {
             rang_sens: HashMap::new(),
             grille_ouverte: false,
             aide_ouverte: false,
+            note_micro: None,
             source,
             position: moments.len().saturating_sub(1) as f32,
             moments,
@@ -1219,6 +1239,7 @@ impl Frise {
             focus_nommage: cx.focus_handle(),
             recherche_ouverte: false,
             recherche: String::new(),
+            micro: 0,
             resultats: Vec::new(),
             resultats_ids: HashSet::new(),
             envoi_recherche,
@@ -1332,6 +1353,59 @@ impl Frise {
         cx.notify();
     }
 
+    /// Recherche à la voix : un appui (⌘D ou le micro du champ) enregistre, le suivant transcrit
+    /// sur le Mac et cherche ce qui a été dit.
+    fn basculer_micro(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.micro {
+            0 => {
+                self.source.arreter_ecoute();
+                if !self.recherche_ouverte {
+                    self.source.preparer_recherche();
+                }
+                self.aide_ouverte = false;
+                self.recherche_ouverte = true;
+                self.focus_recherche.focus(window);
+                if self.source.commencer_dictee() {
+                    self.micro = 1;
+                } else {
+                    self.note_micro = Some("Le micro ne répond pas");
+                }
+            }
+            1 => {
+                self.micro = 2;
+                let source = Arc::clone(&self.source);
+                cx.spawn_in(window, async move |vue, cx| {
+                    let texte = cx.background_executor().spawn(async move { source.finir_dictee() }).await;
+                    let _ = vue.update_in(cx, |frise, window, cx| {
+                        // Échap pendant la transcription : la recherche est fermée, on n'y revient pas.
+                        if frise.micro != 2 {
+                            return;
+                        }
+                        frise.micro = 0;
+                        match texte.map(|t| t.trim().trim_end_matches(['.', '?', '!']).to_string()).filter(|t| !t.is_empty()) {
+                            Some(t) => {
+                                frise.note_micro = None;
+                                frise.recherche = t;
+                                frise.lancer_recherche();
+                                frise.suivre_avec_la_grille();
+                            }
+                            None => {
+                                frise.note_micro = Some("Rien compris : réessaie");
+                                if frise.recherche.is_empty() {
+                                    frise.focus_recherche.focus(window);
+                                }
+                            }
+                        }
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+
     /// Les touches tapées dans le champ de recherche.
     /// Une lettre tapée dans la frise (hors recherche) ouvre la recherche avec cette lettre.
     fn touche_frise(&mut self, evenement: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -1415,6 +1489,11 @@ impl Frise {
 
     /// Ferme la recherche : le champ disparaît, la frise reprend le clavier.
     fn fermer_recherche(&mut self, window: &mut Window) {
+        if self.micro == 1 {
+            self.source.annuler_dictee();
+        }
+        self.micro = 0;
+        self.note_micro = None;
         self.grille_ouverte = false;
         self.recherche.clear();
         self.lancer_recherche();
@@ -1424,6 +1503,11 @@ impl Frise {
 
     fn touche_recherche(&mut self, evenement: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let touche = &evenement.keystroke;
+        // Pendant qu'on parle ou que ça transcrit, le clavier attend (sauf Échap et ⌘D).
+        if self.micro != 0 && touche.key != "escape" {
+            return;
+        }
+        self.note_micro = None;
         match touche.key.as_str() {
             // Échap ferme d'abord la grille, puis la recherche.
             "escape" if self.grille_ouverte => self.grille_ouverte = false,
@@ -2970,6 +3054,7 @@ impl Render for Frise {
             .on_action(cx.listener(|frise, _: &Supprimer, _, cx| frise.demander_suppression(true, cx)))
             .on_action(cx.listener(|frise, _: &SupprimerSelection, _, cx| frise.demander_suppression(false, cx)))
             .on_action(cx.listener(|frise, _: &Copier, _, cx| frise.copier(cx)))
+            .on_action(cx.listener(|frise, _: &Dicter, window, cx| frise.basculer_micro(window, cx)))
             .on_action(cx.listener(|frise, _: &Ecouter, _, cx| frise.ecouter(cx)))
             .on_action(cx.listener(|frise, _: &PassagePrecedent, _, cx| frise.choisir_passage(-1, cx)))
             .on_action(cx.listener(|frise, _: &PassageSuivant, _, cx| frise.choisir_passage(1, cx)))
@@ -3504,7 +3589,13 @@ impl Render for Frise {
             let n = self.groupes.len();
             format!("{} / {n} endroit{}", self.groupe_courant + 1, if n > 1 { "s" } else { "" })
         };
-        let (texte_champ, discret) = if !self.recherche.is_empty() {
+        let (texte_champ, discret) = if self.micro == 1 {
+            ("J'écoute…  ⌘D pour chercher".to_string(), false)
+        } else if self.micro == 2 {
+            ("Je transcris…".to_string(), true)
+        } else if let Some(note) = self.note_micro.filter(|_| self.recherche.is_empty()) {
+            (note.to_string(), true)
+        } else if !self.recherche.is_empty() {
             (format!("{}▏", self.recherche), false)
         } else if self.recherche_ouverte {
             ("▏Tape ce que tu cherches…".to_string(), true)
@@ -3564,6 +3655,32 @@ impl Render for Frise {
                             .text_color(rgb(0x1D1D1F))
                             .child(compteur)
                     }))
+                    .child(
+                        div()
+                            .id("micro-recherche")
+                            .size(px(32.0))
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .text_size(px(15.0))
+                            .bg(match self.micro {
+                                1 => rgba(0xFF3B30FF),
+                                _ if clair => rgba(0x0000001F),
+                                _ => rgba(0xFFFFFF2E),
+                            })
+                            .text_color(rgb(if self.micro == 1 { 0xFFFFFF } else { couleur_texte }))
+                            .child(match self.micro {
+                                1 => "■",
+                                2 => "…",
+                                _ => "🎙",
+                            })
+                            .on_click(cx.listener(|frise, _: &ClickEvent, window, cx| {
+                                cx.stop_propagation();
+                                frise.basculer_micro(window, cx);
+                            })),
+                    )
                     .child(
                         div()
                             .text_size(px(13.0))

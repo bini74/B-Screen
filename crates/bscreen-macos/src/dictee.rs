@@ -1,4 +1,4 @@
-//! Le mode vocal d'Ask sur le Mac (25/11/2026) : la question dite au micro, transcrite sur le Mac
+//! Le mode vocal d'Ask et de la recherche de la frise sur le Mac (25/11 et 28/11/2026) : la question dite au micro, transcrite sur le Mac
 //! (reconnaissance d'Apple, comme les voix), et la réponse lue à voix haute.
 //!
 //! Le panneau Ask lit les touches lui-même (la dictée de macOS n'y entre pas) : un clic sur le
@@ -52,7 +52,7 @@ pub fn commencer() -> Result<()> {
         return Err(anyhow!("le micro n'enregistre pas"));
     }
     *en_cours = Some(Enregistreur(enregistreur));
-    tracing::info!("Ask : question au micro");
+    tracing::info!("dictée : au micro");
     Ok(())
 }
 
@@ -69,8 +69,19 @@ pub fn finir() -> Result<String> {
         .and_then(|t| t.transcrire(&chemin, &bscreen_core::reglages::Reglages::charger().vocabulaire));
     let _ = std::fs::remove_file(&chemin);
     let texte = resultat?.texte.trim().to_string();
-    tracing::info!(caracteres = texte.chars().count(), "Ask : question transcrite");
+    tracing::info!(caracteres = texte.chars().count(), "dictée : transcrite");
     Ok(texte)
+}
+
+/// Abandonne l'enregistrement en cours, sans transcrire (Échap, frise fermée).
+pub fn annuler() {
+    if let Some(Enregistreur(enregistreur)) = EN_COURS.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        // SAFETY : l'enregistreur qu'on vient de retirer, arrêté une fois.
+        unsafe { enregistreur.stop() };
+        drop(enregistreur);
+        let _ = std::fs::remove_file(fichier());
+        tracing::info!("dictée abandonnée");
+    }
 }
 
 /// Lit un texte à voix haute (la voix du Mac) ; une nouvelle lecture remplace la précédente.

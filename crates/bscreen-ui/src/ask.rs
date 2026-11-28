@@ -22,7 +22,7 @@ use gpui::{
 
 use crate::frise::{self, SourceFrise, en_rendu};
 
-actions!(ask, [FermerAsk, OuvrirDansLaFrise, NouvelleQuestion]);
+actions!(ask, [FermerAsk, OuvrirDansLaFrise, NouvelleQuestion, DicterQuestion]);
 
 /// Une lecture de la mémoire, gardée : (outil, quoi, ce qui est parti du Mac).
 type LectureGardee = (String, String, Option<String>);
@@ -97,6 +97,8 @@ pub fn lier_touches(cx: &mut App) {
         KeyBinding::new("cmd-w", FermerAsk, Some("Ask")),
         KeyBinding::new("cmd-enter", OuvrirDansLaFrise, Some("Ask")),
         KeyBinding::new("cmd-n", NouvelleQuestion, Some("Ask")),
+        // ⌘D : la question à la voix (⌘D encore pour la poser).
+        KeyBinding::new("cmd-d", DicterQuestion, Some("Ask")),
     ]);
 }
 
@@ -1046,6 +1048,7 @@ impl Render for Ask {
             .key_context("Ask")
             .on_action(cx.listener(|_, _: &FermerAsk, window, _| window.remove_window()))
             .on_action(cx.listener(|ask, _: &NouvelleQuestion, window, cx| ask.nouvelle_question(window, cx)))
+            .on_action(cx.listener(|ask, _: &DicterQuestion, window, cx| ask.basculer_micro(window, cx)))
             .on_action(cx.listener(|ask, _: &OuvrirDansLaFrise, window, cx| {
                 if let Some(quand) = ask.premier_renvoi() {
                     ask.ouvrir_dans_la_frise(quand, window, cx);

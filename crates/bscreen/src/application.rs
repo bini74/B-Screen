@@ -476,7 +476,20 @@ impl SourceFrise for SourceMac {
         bscreen_macos::barre::reglages().sites_caches
     }
 
+    fn commencer_dictee(&self) -> bool {
+        bscreen_macos::dictee::commencer().map_err(|e| tracing::warn!(%e, "frise : micro indisponible")).is_ok()
+    }
+
+    fn finir_dictee(&self) -> Option<String> {
+        bscreen_macos::dictee::finir().map_err(|e| tracing::warn!(%e, "frise : recherche pas transcrite")).ok()
+    }
+
+    fn annuler_dictee(&self) {
+        bscreen_macos::dictee::annuler();
+    }
+
     fn quand_fermee(&self) {
+        bscreen_macos::dictee::annuler();
         bscreen_macos::audio::arreter_ecoute();
         bscreen_macos::prive::verrouiller();
         bscreen_macos::moteur::interface_ouverte(false);
@@ -1161,6 +1174,7 @@ impl SourceAsk for SourceAskMac {
     fn oublier(&self) {
         // Tout de suite (pas dans un fil) : un « préparer » qui suit trouve la place libre.
         crate::ask::oublier();
+        bscreen_macos::dictee::annuler();
     }
 
     fn photographier(&self, vue: *mut c_void, nom: &str) {

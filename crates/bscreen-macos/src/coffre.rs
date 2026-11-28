@@ -134,11 +134,11 @@ pub fn ouvrir(interactif: bool) -> Result<()> {
     if !interactif {
         bail!("les données de B-Screen sont fermées : ouvre B-Screen.app une fois pour donner la clé");
     }
-    let mut message = "Tes données sont dans une image chiffrée. Tape ta clé de secours (8 groupes de 5) : B-Screen la rangera dans le Trousseau et ne la redemandera plus.".to_string();
+    let mut message = bscreen_core::t!("Tes données sont dans une image chiffrée. Tape ta clé de secours (8 groupes de 5) : B-Screen la rangera dans le Trousseau et ne la redemandera plus.", "Your data is in an encrypted image. Type your recovery key (8 groups of 5): B-Screen will store it in the Keychain and won't ask again.").to_string();
     for _ in 0..3 {
         let Some(tapee) = demander_cle(&message) else { bail!("clé non donnée") };
         let Some(cle) = normaliser(&tapee) else {
-            message = "Ce n'est pas une clé de secours : 40 lettres et chiffres, en 8 groupes de 5.".into();
+            message = bscreen_core::t!("Ce n'est pas une clé de secours : 40 lettres et chiffres, en 8 groupes de 5.", "This isn't a recovery key: 40 letters and digits, in 8 groups of 5.").into();
             continue;
         };
         match monter(&cle) {
@@ -150,7 +150,7 @@ pub fn ouvrir(interactif: bool) -> Result<()> {
             }
             Err(e) => {
                 tracing::warn!(%e, "clé de secours refusée");
-                message = "Cette clé n'ouvre pas l'image. Vérifie-la et réessaie.".into();
+                message = bscreen_core::t!("Cette clé n'ouvre pas l'image. Vérifie-la et réessaie.", "This key doesn't open the image. Check it and try again.").into();
             }
         }
     }
@@ -163,10 +163,10 @@ fn demander_cle(message: &str) -> Option<String> {
     use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
     let mtm = objc2::MainThreadMarker::new()?;
     let alerte = NSAlert::new(mtm);
-    alerte.setMessageText(&NSString::from_str("Ouvrir les données de B-Screen"));
+    alerte.setMessageText(&NSString::from_str(bscreen_core::t!("Ouvrir les données de B-Screen", "Open B-Screen's data")));
     alerte.setInformativeText(&NSString::from_str(message));
-    alerte.addButtonWithTitle(&NSString::from_str("Ouvrir"));
-    alerte.addButtonWithTitle(&NSString::from_str("Quitter"));
+    alerte.addButtonWithTitle(&NSString::from_str(bscreen_core::t!("Ouvrir", "Open")));
+    alerte.addButtonWithTitle(&NSString::from_str(bscreen_core::t!("Quitter", "Quit")));
     let champ = NSSecureTextField::initWithFrame(
         mtm.alloc(),
         NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(360.0, 24.0)),

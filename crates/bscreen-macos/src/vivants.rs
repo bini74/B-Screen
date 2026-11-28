@@ -32,7 +32,9 @@ pub fn appliquer(r: &Reglages) {
     TRAVAIL_NUIT.store(r.travail_nuit, Relaxed);
     TEXTE_CACHE.store(r.texte_cache, Relaxed);
     *SITES_EXCLUS.lock().unwrap_or_else(|e| e.into_inner()) = r.sites_exclus.clone();
-    bscreen_core::langue::fixer(&r.langue, &langue_du_mac());
+    // `BSCREEN_LANGUE=en` (essais) passe avant le réglage.
+    let langue = std::env::var("BSCREEN_LANGUE").unwrap_or_else(|_| r.langue.clone());
+    bscreen_core::langue::fixer(&langue, &langue_du_mac());
     bscreen_core::langue::fixer_prenom(&if r.prenom.trim().is_empty() {
         bscreen_core::langue::premier_mot(&nom_du_compte())
     } else {

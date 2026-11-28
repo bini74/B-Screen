@@ -60,20 +60,20 @@ impl Autorisation {
 
     pub fn nom(self) -> &'static str {
         match self {
-            Autorisation::Ecran => "Enregistrement de l'écran",
-            Autorisation::Micro => "Micro",
-            Autorisation::Accessibilite => "Accessibilité",
-            Autorisation::Voix => "Reconnaissance vocale",
+            Autorisation::Ecran => bscreen_core::t!("Enregistrement de l'écran", "Screen Recording"),
+            Autorisation::Micro => bscreen_core::t!("Micro", "Microphone"),
+            Autorisation::Accessibilite => bscreen_core::t!("Accessibilité", "Accessibility"),
+            Autorisation::Voix => bscreen_core::t!("Reconnaissance vocale", "Speech Recognition"),
         }
     }
 
     /// Pourquoi B-Screen en a besoin (affiché dans le menu).
     pub fn raison(self) -> &'static str {
         match self {
-            Autorisation::Ecran => "pour capturer ce qui s'affiche",
-            Autorisation::Micro => "pour enregistrer les voix",
-            Autorisation::Accessibilite => "pour lire le texte exact des fenêtres",
-            Autorisation::Voix => "pour transcrire les voix, sur le Mac",
+            Autorisation::Ecran => bscreen_core::t!("pour capturer ce qui s'affiche", "to capture what is shown"),
+            Autorisation::Micro => bscreen_core::t!("pour enregistrer les voix", "to record voices"),
+            Autorisation::Accessibilite => bscreen_core::t!("pour lire le texte exact des fenêtres", "to read the exact text of windows"),
+            Autorisation::Voix => bscreen_core::t!("pour transcrire les voix, sur le Mac", "to transcribe voices, on the Mac"),
         }
     }
 

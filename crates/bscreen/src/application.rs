@@ -566,7 +566,7 @@ impl SourceFrise for SourceMac {
         // Touch ID réussi : la clé des moments privés rangés à part est lue, pour 5 minutes.
         bscreen_macos::touchid::demander(
             vue,
-            "voir tes moments en navigation privée",
+            bscreen_core::t!("voir tes moments en navigation privée", "view your private browsing moments"),
             Box::new(move |accorde| {
                 if accorde {
                     bscreen_macos::prive::deverrouiller();
@@ -1118,7 +1118,7 @@ impl SourceReglages for SourceReglagesMac {
             base: taille_lisible(moteur::PLACE_BASE.load(Relaxed)),
             libre: moteur::place_libre().map(taille_lisible).unwrap_or_else(|| "?".to_string()),
             processeur: if cpu == u64::MAX {
-                "mesure en cours".to_string()
+                bscreen_core::t!("mesure en cours", "measuring").to_string()
             } else {
                 format!("{},{} %", cpu / 10, cpu % 10)
             },
@@ -1167,7 +1167,7 @@ impl SourceReglages for SourceReglagesMac {
                     )
                 })
                 .collect(),
-            version: format!("version {}", bscreen_core::VERSION),
+            version: bscreen_core::tf!("version {}", "version {}", bscreen_core::VERSION),
             commande_mcp: format!("claude mcp add b-screen -- {binaire} mcp"),
             reglages,
         }

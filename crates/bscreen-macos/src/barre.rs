@@ -73,32 +73,32 @@ pub fn installer(
     let titre = MenuItem::new(format!("{} {}", bscreen_core::NOM, bscreen_core::VERSION), false, None);
     let etat = MenuItem::new("", false, None);
     let disque = MenuItem::new("", false, None);
-    let pause = CheckMenuItem::new("Mettre en pause", true, reglages.pause, None);
-    let micro = CheckMenuItem::new("Voix captées par le micro", true, reglages.micro, None);
-    let son_du_mac = CheckMenuItem::new("Voix qui sortent du Mac", true, reglages.son_du_mac, None);
-    let sous_menu_son = Submenu::with_items("Enregistrer les voix", true, &[&micro, &son_du_mac])?;
+    let pause = CheckMenuItem::new(bscreen_core::t!("Mettre en pause", "Pause"), true, reglages.pause, None);
+    let micro = CheckMenuItem::new(bscreen_core::t!("Voix captées par le micro", "Voices picked up by the microphone"), true, reglages.micro, None);
+    let son_du_mac = CheckMenuItem::new(bscreen_core::t!("Voix qui sortent du Mac", "Voices coming out of the Mac"), true, reglages.son_du_mac, None);
+    let sous_menu_son = Submenu::with_items(bscreen_core::t!("Enregistrer les voix", "Record voices"), true, &[&micro, &son_du_mac])?;
     let effacer = [
-        MenuItem::new("Les 5 dernières minutes…", true, None),
-        MenuItem::new("La dernière heure…", true, None),
-        MenuItem::new("Aujourd'hui…", true, None),
+        MenuItem::new(bscreen_core::t!("Les 5 dernières minutes…", "The last 5 minutes…"), true, None),
+        MenuItem::new(bscreen_core::t!("La dernière heure…", "The last hour…"), true, None),
+        MenuItem::new(bscreen_core::t!("Aujourd'hui…", "Today…"), true, None),
     ];
-    let sous_menu_effacer = Submenu::with_items("Effacer", true, &[&effacer[0], &effacer[1], &effacer[2]])?;
+    let sous_menu_effacer = Submenu::with_items(bscreen_core::t!("Effacer", "Erase"), true, &[&effacer[0], &effacer[1], &effacer[2]])?;
     let api = CheckMenuItem::new(
-        format!("API locale (127.0.0.1:{})", reglages.port_api),
+        bscreen_core::tf!("API locale (127.0.0.1:{})", "Local API (127.0.0.1:{})", reglages.port_api),
         true,
         reglages.api_locale,
         None,
     );
-    let copier_jeton = MenuItem::new("Copier le jeton de l'API", reglages.api_locale, None);
-    let sous_menu_api = Submenu::with_items("Pour les autres programmes", true, &[&api, &copier_jeton])?;
-    let exclure = MenuItem::new("Ne plus enregistrer l'app au premier plan", false, None);
-    let reinclure = MenuItem::new("Réenregistrer toutes les apps", false, None);
-    let conservation: Vec<(u32, CheckMenuItem)> = [(30, "30 jours"), (90, "90 jours"), (365, "1 an"), (0, "Tout garder")]
+    let copier_jeton = MenuItem::new(bscreen_core::t!("Copier le jeton de l'API", "Copy the API token"), reglages.api_locale, None);
+    let sous_menu_api = Submenu::with_items(bscreen_core::t!("Pour les autres programmes", "For other programs"), true, &[&api, &copier_jeton])?;
+    let exclure = MenuItem::new(bscreen_core::t!("Ne plus enregistrer l'app au premier plan", "Stop recording the frontmost app"), false, None);
+    let reinclure = MenuItem::new(bscreen_core::t!("Réenregistrer toutes les apps", "Record all apps again"), false, None);
+    let conservation: Vec<(u32, CheckMenuItem)> = [(30, bscreen_core::t!("30 jours", "30 days")), (90, bscreen_core::t!("90 jours", "90 days")), (365, bscreen_core::t!("1 an", "1 year")), (0, bscreen_core::t!("Tout garder", "Keep everything"))]
         .into_iter()
         .map(|(jours, nom)| (jours, CheckMenuItem::new(nom, true, reglages.conservation_jours == jours, None)))
         .collect();
     let sous_menu_conservation = Submenu::with_items(
-        "Garder",
+        bscreen_core::t!("Garder", "Keep"),
         true,
         &conservation
             .iter()
@@ -106,7 +106,7 @@ pub fn installer(
             .collect::<Vec<_>>(),
     )?;
     let sous_menu_apps = Submenu::with_items(
-        "Apps exclues",
+        bscreen_core::t!("Apps exclues", "Excluded apps"),
         true,
         &[&exclure, &PredefinedMenuItem::separator(), &reinclure],
     )?;
@@ -115,23 +115,23 @@ pub fn installer(
         .map(|&a| (a, MenuItem::new(a.nom(), true, None)))
         .collect();
     let sous_menu = Submenu::with_items(
-        "Autorisations",
+        bscreen_core::t!("Autorisations", "Permissions"),
         true,
         &autorisations
             .iter()
             .map(|(_, item)| item as &dyn tray_icon::menu::IsMenuItem)
             .collect::<Vec<_>>(),
     )?;
-    let connexion = CheckMenuItem::new("Ouvrir à la connexion", true, false, None);
-    let frise = MenuItem::new("Ouvrir la frise   ⌥Espace", true, None);
-    let ask = MenuItem::new("Demander…   ⌥⇧A", true, None);
+    let connexion = CheckMenuItem::new(bscreen_core::t!("Ouvrir à la connexion", "Open at login"), true, false, None);
+    let frise = MenuItem::new(bscreen_core::t!("Ouvrir la frise   ⌥Espace", "Open the timeline   ⌥Space"), true, None);
+    let ask = MenuItem::new(bscreen_core::t!("Demander…   ⌥⇧A", "Ask…   ⌥⇧A"), true, None);
     let ouvrir_reglages = MenuItem::new(
-        "Réglages…",
+        bscreen_core::t!("Réglages…", "Settings…"),
         true,
         Some(Accelerator::new(Modifiers::META, Code::Comma)),
     );
     let quitter = MenuItem::new(
-        format!("Quitter {}", bscreen_core::NOM),
+        bscreen_core::tf!("Quitter {}", "Quit {}", bscreen_core::NOM),
         true,
         Some(Accelerator::new(Modifiers::META, Code::KeyQ)),
     );
@@ -248,8 +248,8 @@ impl Barre {
             noter_changement(*autorisation, etat);
             let texte = match etat {
                 Etat::Accordee => format!("✓  {}", autorisation.nom()),
-                Etat::ADemander => format!("○  {} : autoriser… ({})", autorisation.nom(), autorisation.raison()),
-                Etat::Refusee => format!("✕  {} : refusée, ouvrir les Réglages…", autorisation.nom()),
+                Etat::ADemander => bscreen_core::tf!("○  {} : autoriser… ({})", "○  {}: allow… ({})", autorisation.nom(), autorisation.raison()),
+                Etat::Refusee => bscreen_core::tf!("✕  {} : refusée, ouvrir les Réglages…", "✕  {}: denied, open Settings…", autorisation.nom()),
             };
             if !etat.accordee() {
                 manquantes += 1;
@@ -261,20 +261,20 @@ impl Barre {
         moteur::demarrer_si_possible(self.reglages.pause);
 
         let etat = if self.reglages.pause {
-            "En pause".to_string()
+            bscreen_core::t!("En pause", "Paused").to_string()
         } else if moteur::DISQUE_PLEIN.load(std::sync::atomic::Ordering::SeqCst) {
             let libre = moteur::place_libre().map(taille_lisible).unwrap_or_default();
-            format!("En pause : disque presque plein ({libre} libres) — reprise au-dessus de 8 Go")
+            bscreen_core::tf!("En pause : disque presque plein ({libre} libres) — reprise au-dessus de 8 Go", "Paused: disk almost full ({libre} free) — resumes above 8 GB")
         } else if moteur::en_marche() {
             etat_capture()
         } else if let Some(echec) = moteur::dernier_echec() {
-            format!("Capture impossible : {echec}")
+            bscreen_core::tf!("Capture impossible : {echec}", "Recording impossible: {echec}")
         } else if !Autorisation::Ecran.etat().accordee() {
-            "Donne l'autorisation « Enregistrement de l'écran »".to_string()
+            bscreen_core::t!("Donne l'autorisation « Enregistrement de l'écran »", "Give the “Screen Recording” permission").to_string()
         } else if manquantes > 0 {
-            format!("{manquantes} autorisation(s) à donner")
+            bscreen_core::tf!("{manquantes} autorisation(s) à donner", "{manquantes} permission(s) to give")
         } else {
-            "Démarrage de la capture…".to_string()
+            bscreen_core::t!("Démarrage de la capture…", "Starting recording…").to_string()
         };
         self.etat.set_text(etat);
         self.disque.set_text(place_sur_le_disque());
@@ -283,15 +283,15 @@ impl Barre {
         let (bundle, nom) = moteur::app_au_premier_plan();
         let excluable = bundle.as_deref().filter(|b| !crate::capture::est_exclue(b));
         self.exclure.set_text(match (excluable, nom.as_deref()) {
-            (Some(_), Some(nom)) => format!("Ne plus enregistrer « {nom} »"),
-            _ => "Ne plus enregistrer l'app au premier plan".to_string(),
+            (Some(_), Some(nom)) => bscreen_core::tf!("Ne plus enregistrer « {nom} »", "Stop recording “{nom}”"),
+            _ => bscreen_core::t!("Ne plus enregistrer l'app au premier plan", "Stop recording the frontmost app").to_string(),
         });
         self.exclure.set_enabled(excluable.is_some());
         let n = self.reglages.apps_exclues.len();
         self.reinclure.set_text(if n == 0 {
-            "Aucune app exclue par toi".to_string()
+            bscreen_core::t!("Aucune app exclue par toi", "No app excluded by you").to_string()
         } else {
-            format!("Réenregistrer les {n} app{} exclues", if n > 1 { "s" } else { "" })
+            bscreen_core::tf!("Réenregistrer les {n} app{} exclues", "Record the {n} excluded app{} again", if n > 1 { "s" } else { "" })
         });
         self.reinclure.set_enabled(n > 0);
 
@@ -300,9 +300,9 @@ impl Barre {
             .set_checked(matches!(connexion, EtatConnexion::Active | EtatConnexion::AApprouver));
         self.connexion.set_enabled(connexion != EtatConnexion::Indisponible);
         self.connexion.set_text(match connexion {
-            EtatConnexion::AApprouver => "Ouvrir à la connexion (à approuver dans les Réglages)",
-            EtatConnexion::Indisponible => "Ouvrir à la connexion (seulement depuis B-Screen.app)",
-            _ => "Ouvrir à la connexion",
+            EtatConnexion::AApprouver => bscreen_core::t!("Ouvrir à la connexion (à approuver dans les Réglages)", "Open at login (to approve in Settings)"),
+            EtatConnexion::Indisponible => bscreen_core::t!("Ouvrir à la connexion (seulement depuis B-Screen.app)", "Open at login (only from B-Screen.app)"),
+            _ => bscreen_core::t!("Ouvrir à la connexion", "Open at login"),
         });
     }
 
@@ -560,18 +560,18 @@ pub fn demander_effacement(rang: usize) {
     let Some(mtm) = objc2::MainThreadMarker::new() else { return };
     let maintenant = crate::encodage::ms_depuis_1970(std::time::SystemTime::now());
     let (debut, quoi) = match rang {
-        0 => (maintenant - 5 * 60_000, "les 5 dernières minutes"),
-        1 => (maintenant - 3_600_000, "la dernière heure"),
-        _ => (debut_du_jour(maintenant), "tout ce qui a été enregistré aujourd'hui"),
+        0 => (maintenant - 5 * 60_000, bscreen_core::t!("les 5 dernières minutes", "the last 5 minutes")),
+        1 => (maintenant - 3_600_000, bscreen_core::t!("la dernière heure", "the last hour")),
+        _ => (debut_du_jour(maintenant), bscreen_core::t!("tout ce qui a été enregistré aujourd'hui", "everything recorded today")),
     };
     let alerte = objc2_app_kit::NSAlert::new(mtm);
     alerte.setAlertStyle(objc2_app_kit::NSAlertStyle::Warning);
-    alerte.setMessageText(&objc2_foundation::NSString::from_str(&format!("Effacer {quoi} ?")));
+    alerte.setMessageText(&objc2_foundation::NSString::from_str(&bscreen_core::tf!("Effacer {quoi} ?", "Erase {quoi}?")));
     alerte.setInformativeText(&objc2_foundation::NSString::from_str(
-        "Images, texte lu à l'écran, voix et recherches de cette période seront effacés définitivement.",
+        bscreen_core::t!("Images, texte lu à l'écran, voix et recherches de cette période seront effacés définitivement.", "Images, text read on screen, voices and searches from this period will be erased permanently."),
     ));
-    alerte.addButtonWithTitle(&objc2_foundation::NSString::from_str("Effacer"));
-    alerte.addButtonWithTitle(&objc2_foundation::NSString::from_str("Annuler"));
+    alerte.addButtonWithTitle(&objc2_foundation::NSString::from_str(bscreen_core::t!("Effacer", "Erase")));
+    alerte.addButtonWithTitle(&objc2_foundation::NSString::from_str(bscreen_core::t!("Annuler", "Cancel")));
     // B-Screen n'a pas de fenêtre : on passe devant pour que la question se voie.
     objc2_app_kit::NSApplication::sharedApplication(mtm).activate();
     if alerte.runModal() != objc2_app_kit::NSAlertFirstButtonReturn {
@@ -589,18 +589,18 @@ pub fn demander_effacement(rang: usize) {
 fn confirmer_conservation(jours: u32) -> bool {
     let Some(mtm) = objc2::MainThreadMarker::new() else { return false };
     let duree = match jours {
-        30 => "30 jours".to_string(),
-        365 => "1 an".to_string(),
-        j => format!("{j} jours"),
+        30 => bscreen_core::t!("30 jours", "30 days").to_string(),
+        365 => bscreen_core::t!("1 an", "1 year").to_string(),
+        j => bscreen_core::tf!("{j} jours", "{j} days"),
     };
     let alerte = objc2_app_kit::NSAlert::new(mtm);
     alerte.setAlertStyle(objc2_app_kit::NSAlertStyle::Warning);
-    alerte.setMessageText(&objc2_foundation::NSString::from_str(&format!("Ne garder que {duree} ?")));
-    alerte.setInformativeText(&objc2_foundation::NSString::from_str(&format!(
-        "Tout ce qui a plus de {duree} (images, texte, voix) sera effacé définitivement, tout de suite."
+    alerte.setMessageText(&objc2_foundation::NSString::from_str(&bscreen_core::tf!("Ne garder que {duree} ?", "Keep only {duree}?")));
+    alerte.setInformativeText(&objc2_foundation::NSString::from_str(&bscreen_core::tf!(
+        "Tout ce qui a plus de {duree} (images, texte, voix) sera effacé définitivement, tout de suite.", "Everything older than {duree} (images, text, voices) will be erased permanently, right away."
     )));
-    alerte.addButtonWithTitle(&objc2_foundation::NSString::from_str("Effacer le plus vieux"));
-    alerte.addButtonWithTitle(&objc2_foundation::NSString::from_str("Annuler"));
+    alerte.addButtonWithTitle(&objc2_foundation::NSString::from_str(bscreen_core::t!("Effacer le plus vieux", "Erase the oldest")));
+    alerte.addButtonWithTitle(&objc2_foundation::NSString::from_str(bscreen_core::t!("Annuler", "Cancel")));
     objc2_app_kit::NSApplication::sharedApplication(mtm).activate();
     alerte.runModal() == objc2_app_kit::NSAlertFirstButtonReturn
 }
@@ -623,12 +623,13 @@ fn debut_du_jour(ms: i64) -> i64 {
 pub fn taille_lisible(octets: u64) -> String {
     const MO: f64 = 1_048_576.0;
     let mo = octets as f64 / MO;
+    let anglais = bscreen_core::langue::anglais();
     if mo >= 1024.0 {
-        format!("{:.1} Go", mo / 1024.0).replace('.', ",")
+        if anglais { format!("{:.1} GB", mo / 1024.0) } else { format!("{:.1} Go", mo / 1024.0).replace('.', ",") }
     } else if mo >= 1.0 {
-        format!("{mo:.0} Mo")
+        format!("{mo:.0} {}", if anglais { "MB" } else { "Mo" })
     } else {
-        format!("{} Ko", octets / 1024)
+        format!("{} {}", octets / 1024, if anglais { "KB" } else { "Ko" })
     }
 }
 
@@ -644,18 +645,18 @@ fn place_sur_le_disque() -> String {
     let processeur = if cpu == u64::MAX {
         String::new()
     } else {
-        format!(
-            " · {},{} % de CPU · {} de mémoire",
+        bscreen_core::tf!(
+            " · {},{} % de CPU · {} de mémoire", " · {}.{} % CPU · {} memory",
             cpu / 10,
             cpu % 10,
             taille_lisible(moteur::MEMOIRE.load(Relaxed))
         )
     };
     if video + voix + base == 0 {
-        return format!("Disque : mesure en cours…{processeur}");
+        return bscreen_core::tf!("Disque : mesure en cours…{processeur}", "Disk: measuring…{processeur}");
     }
-    format!(
-        "Disque : {} de vidéo · {} de voix · base {}{processeur}",
+    bscreen_core::tf!(
+        "Disque : {} de vidéo · {} de voix · base {}{processeur}", "Disk: {} video · {} voice · database {}{processeur}",
         taille_lisible(video),
         taille_lisible(voix),
         taille_lisible(base)
@@ -673,18 +674,18 @@ fn etat_capture() -> String {
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
     let depuis = if derniere == 0 {
-        "aucune image encore".to_string()
+        bscreen_core::t!("aucune image encore", "no image yet").to_string()
     } else {
         let s = maintenant.saturating_sub(derniere) / 1000;
         if s < 60 {
-            format!("dernière il y a {s} s")
+            bscreen_core::tf!("dernière il y a {s} s", "last {s} s ago")
         } else {
-            format!("dernière il y a {} min", s / 60)
+            bscreen_core::tf!("dernière il y a {} min", "last {} min ago", s / 60)
         }
     };
     let pluriel = if ecrans > 1 { "s" } else { "" };
-    let son = if crate::capture::SON_EN_ECHEC.load(Relaxed) { " · son indisponible" } else { "" };
-    format!("Capture : {ecrans} écran{pluriel} · {gardees} images · {depuis}{son}")
+    let son = if crate::capture::SON_EN_ECHEC.load(Relaxed) { bscreen_core::t!(" · son indisponible", " · sound unavailable") } else { "" };
+    bscreen_core::tf!("Capture : {ecrans} écran{pluriel} · {gardees} images · {depuis}{son}", "Recording: {ecrans} screen{pluriel} · {gardees} images · {depuis}{son}")
 }
 
 #[cfg(test)]

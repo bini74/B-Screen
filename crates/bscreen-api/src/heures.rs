@@ -124,6 +124,11 @@ pub fn periode_dans_question(question: &str, maintenant_ms: i64) -> Option<(i64,
             }
         }
     }
+    // En anglais (28/11/2026 : l'interface existe aussi en anglais), avant le français : « last
+    // night », « yesterday morning », « 3 hours ago », « the last 20 minutes », « on Monday »…
+    if let Some(trouvee) = periode_en_anglais(&q, maintenant_ms, calendrier, aujourdhui, &plage) {
+        return Some(trouvee);
+    }
     // « ces 20 dernières minutes », « la dernière heure », « depuis 10 minutes » : jusqu'à maintenant.
     if let Some((ms, libelle)) = duree_recente(&q) {
         return Some((maintenant_ms - ms, maintenant_ms, libelle));
@@ -179,6 +184,118 @@ pub fn periode_dans_question(question: &str, maintenant_ms: i64) -> Option<(i64,
             // Le dernier jour de ce nom (aujourd'hui compris).
             let recul = (i64::from(calendrier.weekday().num_days_from_monday()) - i as i64).rem_euclid(7);
             return moment_du_jour(calendrier - Duration::days(recul), nom);
+        }
+    }
+    None
+}
+
+/// Les périodes dites en anglais. `q` est déjà plié ; `plage(date, h0, h1, libellé)` comme plus haut.
+fn periode_en_anglais(
+    q: &str,
+    maintenant_ms: i64,
+    calendrier: NaiveDate,
+    aujourdhui: NaiveDate,
+    plage: &dyn Fn(NaiveDate, u32, u32, &str) -> Option<(i64, i64, String)>,
+) -> Option<(i64, i64, String)> {
+    let mots: Vec<&str> = q
+        .split(|c: char| !(c.is_alphanumeric() || c == '-'))
+        .filter(|m| !m.is_empty())
+        .collect();
+    let a = |mot: &str| mots.contains(&mot);
+    let nombre = |mot: &str| -> Option<i64> {
+        match mot {
+            "a" | "an" | "one" => Some(1),
+            "two" => Some(2),
+            "three" => Some(3),
+            "four" => Some(4),
+            "five" => Some(5),
+            "ten" => Some(10),
+            "fifteen" => Some(15),
+            "twenty" => Some(20),
+            "thirty" => Some(30),
+            _ => mot.parse::<i64>().ok().filter(|n| *n > 0),
+        }
+    };
+    let unite = |mot: &str| -> Option<i64> {
+        if mot.starts_with("minute") {
+            Some(60_000)
+        } else if mot.starts_with("hour") {
+            Some(3_600_000)
+        } else if mot.starts_with("day") {
+            Some(86_400_000)
+        } else {
+            None
+        }
+    };
+    for (i, mot) in mots.iter().enumerate() {
+        // « 3 hours ago » : autour de ce moment-là.
+        if *mot == "ago"
+            && i >= 2
+            && let (Some(n), Some(ms)) = (nombre(mots[i - 2]), unite(mots[i - 1]))
+        {
+            let vers = maintenant_ms - n * ms;
+            let marge = (n * ms / 3).max(30 * 60_000);
+            return Some((vers - marge, (vers + marge).min(maintenant_ms), format!("{n} {} ago", mots[i - 1])));
+        }
+        // « the last 20 minutes », « the past hour », « the last 2 days » : jusqu'à maintenant.
+        if matches!(*mot, "last" | "past") {
+            let suivant = mots.get(i + 1).copied().unwrap_or_default();
+            if let Some(ms) = unite(suivant) {
+                return Some((maintenant_ms - ms, maintenant_ms, format!("the {mot} {suivant}")));
+            }
+            if let (Some(n), Some(ms)) = (nombre(suivant), mots.get(i + 2).and_then(|u| unite(u))) {
+                return Some((maintenant_ms - n * ms, maintenant_ms, format!("the {mot} {n} {}", mots[i + 2])));
+            }
+        }
+    }
+    let moment = |date: NaiveDate, nom: &str| -> Option<(i64, i64, String)> {
+        if a("morning") {
+            plage(date, 5, 12, &format!("{nom} morning"))
+        } else if a("afternoon") {
+            plage(date, 12, 18, &format!("{nom} afternoon"))
+        } else if a("evening") || a("night") {
+            plage(date, 18, 29, &format!("{nom} evening"))
+        } else {
+            plage(date, 0, 24, nom)
+        }
+    };
+    if q.contains("day before yesterday") {
+        return moment(calendrier - Duration::days(2), "the day before yesterday");
+    }
+    if q.contains("last night") {
+        return plage(calendrier - Duration::days(1), 18, 29, "last night");
+    }
+    if a("yesterday") {
+        return moment(calendrier - Duration::days(1), "yesterday");
+    }
+    if q.contains("this morning") {
+        return plage(aujourdhui, 5, 12, "this morning");
+    }
+    if q.contains("this afternoon") {
+        return plage(aujourdhui, 12, 18, "this afternoon");
+    }
+    if q.contains("this evening") || a("tonight") {
+        return plage(aujourdhui, 18, 29, "this evening");
+    }
+    if q.contains("earlier today") || a("earlier") {
+        return Some((maintenant_ms - 4 * 3_600_000, maintenant_ms, "earlier".to_string()));
+    }
+    if a("today") {
+        return plage(aujourdhui, 0, 24, "today");
+    }
+    let lundi = calendrier - Duration::days(i64::from(calendrier.weekday().num_days_from_monday()));
+    if q.contains("last week") {
+        let debut = en_ms((lundi - Duration::days(7)).and_time(NaiveTime::MIN))?;
+        return Some((debut, en_ms(lundi.and_time(NaiveTime::MIN))? - 1, "last week".to_string()));
+    }
+    if q.contains("this week") {
+        return Some((en_ms(lundi.and_time(NaiveTime::MIN))?, maintenant_ms, "this week".to_string()));
+    }
+    const JOURS: [&str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+    for (i, nom) in JOURS.iter().enumerate() {
+        if a(nom) {
+            let recul = (i64::from(calendrier.weekday().num_days_from_monday()) - i as i64).rem_euclid(7);
+            return moment(calendrier - Duration::days(recul), nom);
         }
     }
     None
@@ -314,6 +431,25 @@ mod tests {
         assert_eq!(recent("depuis 10 minutes").map(|x| x.0), Some("ven. 20/11 22:50:00".into()));
         assert_eq!(p("depuis 10 heures"), None, "ambigu : on laisse faire");
         assert_eq!(p("la dernière fois que j'ai vu Camille"), None);
+    }
+
+    #[test]
+    fn periodes_en_anglais() {
+        // Vendredi 20/11/2026, 23 h.
+        let soir = Local.with_ymd_and_hms(2026, 11, 20, 23, 0, 0).unwrap().timestamp_millis();
+        let p = |q: &str| periode_dans_question(q, soir).map(|(d, f, l)| (lisible(d), lisible(f), l));
+        assert_eq!(
+            p("What was I watching last night?"),
+            Some(("jeu. 19/11 18:00:00".into(), "ven. 20/11 04:59:59".into(), "last night".into()))
+        );
+        assert_eq!(p("who did I talk to yesterday morning").map(|x| (x.0, x.2)), Some(("jeu. 19/11 05:00:00".into(), "yesterday morning".into())));
+        assert_eq!(p("what did I read this morning?").map(|x| x.0), Some("ven. 20/11 05:00:00".into()));
+        assert_eq!(p("on Monday, which pages?").map(|x| x.2), Some("monday".into()));
+        assert_eq!(p("what happened 3 hours ago").map(|x| x.2), Some("3 hours ago".into()));
+        assert_eq!(p("in the last 20 minutes").map(|x| (x.0, x.2)), Some(("ven. 20/11 22:40:00".into(), "the last 20 minutes".into())));
+        assert_eq!(p("this week").map(|x| x.0), Some("lun. 16/11 00:00:00".into()));
+        // Le français ne change pas.
+        assert_eq!(p("hier soir").map(|x| x.2), Some("hier soir".into()));
     }
 
     #[test]

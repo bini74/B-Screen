@@ -10,6 +10,7 @@ pub mod langue;
 pub mod masquage;
 pub mod reglages;
 pub mod reponse;
+pub mod synchro;
 pub mod texte_lu;
 pub mod vocabulaire;
 pub mod voix_familieres;

@@ -1010,10 +1010,11 @@ impl SourceAccueil for SourceAccueilMac {
     }
 
     fn contrat(&self) -> String {
+        // Le contrat, puis la politique de confidentialité : acceptés ensemble à l'accueil.
         if bscreen_core::langue::anglais() {
-            include_str!("../../../assets/cluf/en.md").to_string()
+            [include_str!("../../../assets/cluf/en.md"), include_str!("../../../assets/confidentialite/en.md")].join("\n\n")
         } else {
-            include_str!("../../../assets/cluf/fr.md").to_string()
+            [include_str!("../../../assets/cluf/fr.md"), include_str!("../../../assets/confidentialite/fr.md")].join("\n\n")
         }
     }
 

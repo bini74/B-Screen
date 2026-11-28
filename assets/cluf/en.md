@@ -30,35 +30,39 @@ on the country, the place and the context, especially at work. You agree to comp
 that apply to you, to inform the people concerned where the law requires it, and to pause B-Screen,
 or exclude apps and sites, whenever necessary.
 
-## 4. Your data on the Mac
+## 4. Your account
 
-What B-Screen records is stored on your Mac, in an encrypted disk image (AES-256) whose key is kept
-in your Keychain. A recovery key is shown to you once: without it, data lost along with the Keychain
-cannot be recovered, neither by you nor by the publisher.
+An account (email address and password) is required to use B-Screen. It is created and opened from
+the app. You are responsible for keeping your password confidential.
 
-In the free version, nothing recorded leaves the Mac, except in the following cases, always shown
-before or during the transfer:
+## 5. Where your data goes
 
-- **Ask with an online model**: the excerpts of your memory relevant to the question (texts, voice
-  passages) are sent to the AI model provider so that it can answer. What is sent is shown in the
-  panel. The "On this Mac" mode sends nothing.
-- **Crash and bug reports** (section 7).
+**On the Mac.** What B-Screen records is stored on your Mac, in an encrypted disk image (AES-256)
+whose key is kept in your Keychain. A recovery key is shown to you once: without it, data lost along
+with the Keychain cannot be recovered by anyone.
 
-## 5. Subscription and online services
+**On the publisher's servers.**
 
-With a subscription, B-Screen copies what it records to the publisher's servers, so that your
-assistant stays available when the Mac is off, from your other devices, and as a backup. On the Mac,
-data stays encrypted as in the free version.
+- **Free plan**: everything B-Screen records is also copied to the publisher's servers (screen
+  images, text read, voices and their transcription, searches typed), so that your memory and your
+  assistant stay available away from this Mac and serve as a backup.
+- **Subscription**: the same copy, or, if you choose, everything kept on your Mac only.
+- **Never copied**: private browsing moments and what was said during them, the apps and sites you
+  exclude, and anything during a pause (nothing is recorded then).
 
-**On the servers, your data is not end-to-end encrypted: the publisher can access it.** The
-publisher accesses it to run the service, for maintenance, for the support you request, and to
-answer requests from competent authorities where the law requires it (court orders in particular).
-The servers are protected (restricted and logged access, disk encryption), but this choice means
-that a person with access to the servers can read your data.
+The servers are in Europe (France). Files are encrypted at rest there with the publisher's keys and
+every access to a memory is written to a log. **Copied data is not end-to-end encrypted: the
+publisher can access it.** The publisher accesses it to run the service, for maintenance, for the
+support you request, and to answer requests from competent authorities where the law requires it
+(court orders in particular). Each of these accesses is written to the log with its reason.
 
-Your data is kept while the subscription is active, then deleted from the servers no later than
-30 days after it ends, unless the law requires it to be kept. You may request an export or the
-deletion of your online data at any time.
+Your copied data is kept as long as the account exists; you may export it or delete the account and
+everything in it at any time, unless the law requires it to be kept. A deleted account is erased
+from the servers within 30 days (backups included).
+
+**Ask with an online model**: the excerpts of your memory relevant to a question are sent to the AI
+model provider so that it can answer; what is sent is shown in the panel. Details are in the privacy
+policy.
 
 The price, duration, renewal and cancellation of the subscription are stated when you subscribe.
 

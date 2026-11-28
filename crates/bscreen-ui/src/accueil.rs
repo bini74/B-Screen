@@ -472,7 +472,7 @@ impl Accueil {
             case(
                 "accepter",
                 accepte,
-                t!("J'ai lu le contrat et je l'accepte", "I have read and accept the agreement"),
+                t!("J'ai lu le contrat et la politique de confidentialité, et je les accepte (y compris pour les données sensibles que j'enregistre)", "I have read and accept the agreement and the privacy policy (including for sensitive data I record)"),
                 cx.listener(move |a, _: &ClickEvent, _, cx| {
                     a.contrat_accepte = !accepte;
                     cx.notify();

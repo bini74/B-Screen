@@ -30,37 +30,41 @@ accord selon le pays, le lieu et le contexte, notamment au travail. Vous vous en
 les lois qui s'appliquent à vous, à prévenir les personnes concernées lorsque la loi l'exige, et à
 mettre B-Screen en pause, ou à exclure des apps et des sites, chaque fois que c'est nécessaire.
 
-## 4. Vos données sur le Mac
+## 4. Votre compte
 
-Ce que B-Screen enregistre est rangé sur votre Mac, dans une image disque chiffrée (AES-256) dont la
-clé est gardée dans votre Trousseau. Une clé de secours vous est montrée une seule fois : sans elle,
-des données perdues avec le Trousseau ne pourront pas être récupérées, ni par vous, ni par
-l'éditeur.
+Un compte (adresse e-mail et mot de passe) est nécessaire pour utiliser B-Screen. Il se crée et
+s'ouvre depuis l'app. Vous êtes responsable de la confidentialité de votre mot de passe.
 
-En version gratuite, rien de ce qui est enregistré ne quitte le Mac, sauf dans les cas suivants,
-toujours affichés avant ou pendant l'envoi :
+## 5. Où vont vos données
 
-- **Ask avec un modèle en ligne** : les extraits de votre mémoire utiles à la question (textes,
-  passages de voix) partent vers le fournisseur du modèle d'IA pour qu'il réponde. Ce qui part est
-  montré dans le panneau. Le mode « Sur le Mac » n'envoie rien.
-- **Rapports de plantage et de bug** (section 7).
+**Sur le Mac.** Ce que B-Screen enregistre est rangé sur votre Mac, dans une image disque chiffrée
+(AES-256) dont la clé est gardée dans votre Trousseau. Une clé de secours vous est montrée une seule
+fois : sans elle, des données perdues avec le Trousseau ne pourront être récupérées par personne.
 
-## 5. Abonnement et services en ligne
+**Sur les serveurs de l'éditeur.**
 
-Avec un abonnement, B-Screen copie ce qu'il enregistre sur les serveurs de l'éditeur, pour que
-votre assistant reste disponible quand le Mac est éteint, depuis vos autres appareils, et pour vous
-servir de sauvegarde. Sur le Mac, les données restent chiffrées comme en version gratuite.
+- **Formule gratuite** : tout ce que B-Screen enregistre est aussi copié sur les serveurs de
+  l'éditeur (images de l'écran, texte lu, voix et leur transcription, recherches tapées), pour que
+  votre mémoire et votre assistant restent disponibles ailleurs que sur ce Mac et vous servent de
+  sauvegarde.
+- **Abonnement** : la même copie, ou, à votre choix, tout gardé sur votre Mac seulement.
+- **Jamais copiés** : les moments de navigation privée et ce qui y a été dit, les apps et sites que
+  vous excluez, et tout ce qui est enregistré pendant une pause (rien ne l'est).
 
-**Sur les serveurs, vos données ne sont pas chiffrées de bout en bout : l'éditeur peut y accéder.**
-Il y accède pour faire fonctionner le service, pour la maintenance, pour l'assistance que vous
-demandez, et pour répondre aux demandes des autorités compétentes lorsque la loi l'y oblige
-(réquisitions judiciaires notamment). Les serveurs sont protégés (accès restreints et journalisés,
-chiffrement des disques), mais ce choix signifie qu'une personne ayant accès aux serveurs peut lire
-vos données.
+Les serveurs sont en Europe (France). Les fichiers y sont chiffrés au repos avec les clés de
+l'éditeur et chaque accès à une mémoire est inscrit dans un journal. **Les données copiées ne sont
+pas chiffrées de bout en bout : l'éditeur peut y accéder.** Il y accède pour faire fonctionner le
+service, pour la maintenance, pour l'assistance que vous demandez, et pour répondre aux demandes des
+autorités compétentes lorsque la loi l'y oblige (réquisitions judiciaires notamment). Chacun de ces
+accès est inscrit au journal avec son motif.
 
-Vos données sont gardées tant que l'abonnement est actif, puis effacées des serveurs au plus tard
-30 jours après sa fin, sauf obligation légale de conservation. Vous pouvez demander à tout moment
-l'export ou l'effacement de vos données en ligne.
+Vos données copiées sont gardées tant que le compte existe ; vous pouvez à tout moment les exporter
+ou supprimer le compte et tout ce qu'il contient, sauf obligation légale de conservation. Un compte
+supprimé est effacé des serveurs au plus tard 30 jours après (sauvegardes comprises).
+
+**Ask avec un modèle en ligne** : les extraits de votre mémoire utiles à une question partent vers le
+fournisseur du modèle d'IA pour qu'il réponde ; ce qui part est montré dans le panneau. Le détail
+est dans la politique de confidentialité.
 
 Le prix, la durée, le renouvellement et la résiliation de l'abonnement sont indiqués au moment de la
 souscription.

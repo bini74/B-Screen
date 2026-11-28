@@ -28,6 +28,8 @@ Utilisation :
   bscreen corrections [--oublier N]  les corrections retenues par Ask (ou en oublier une)
   bscreen mesures [jours] le bilan de la semaine de mesures face aux objectifs du plan
   bscreen couts [jours]  ce qu'ont coûté les questions à Ask (jetons, dollars au tarif de l'API)
+  bscreen compte [inscription|connexion EMAIL | deconnexion | local oui|non]  le compte sur le serveur
+  bscreen synchro [--dernieres-minutes N]  un passage de copie sur le serveur (N : ne partir que de N minutes en arrière)
   bscreen rapport [minutes] [\"description\"]  prépare un rapport de bug autour d'il y a N minutes (sans l'envoyer)
   bscreen archive        où en est l'archive (serveur réglé dans les réglages)
   bscreen archiver [--a-blanc] [--age N] [--jours J]  envoie sur l'archive ce qui a plus de N jours
@@ -527,6 +529,48 @@ fn main() -> Result<()> {
             let autour = chrono::Local::now().timestamp_millis() - minutes * 60_000;
             let rapport = bscreen_macos::rapports::preparer(autour, "signalé", &description, &[])?;
             println!("{} ({} lignes)", rapport.fichier.display(), rapport.texte.lines().count());
+            Ok(())
+        }
+        Some("compte") => {
+            use bscreen_macos::synchro;
+            match arguments.get(1).map(String::as_str) {
+                Some(quoi @ ("inscription" | "connexion")) => {
+                    let email = arguments.get(2).ok_or_else(|| anyhow::anyhow!("adresse e-mail manquante"))?;
+                    let mot_de_passe = lire_cle_sans_echo("Mot de passe : ")?;
+                    let compte = if quoi == "inscription" { synchro::inscrire(email, &mot_de_passe)? } else { synchro::connecter(email, &mot_de_passe)? };
+                    println!("connecté : {} (formule {:?})", compte.email, compte.formule);
+                }
+                Some("deconnexion") => {
+                    synchro::deconnecter()?;
+                    println!("déconnecté");
+                }
+                Some("local") => {
+                    let compte = synchro::changer_stockage_local(arguments.get(2).map(String::as_str) == Some("oui"))?;
+                    println!("tout garder sur le Mac : {}", compte.stockage_local);
+                }
+                _ => {
+                    let e = synchro::etat();
+                    println!("serveur     {}", synchro::adresse().unwrap_or_else(|| "aucun dans cette version".into()));
+                    println!("compte      {}", if e.connecte() { e.email.clone() } else { "non connecté".into() });
+                    println!("formule     {:?}, tout garder sur le Mac : {}", e.formule, e.stockage_local);
+                    println!("copie       {}", if e.copie() { "oui" } else { "non" });
+                    if e.jusqu_ms > 0 {
+                        println!("copié jusqu'au {}", chrono::TimeZone::timestamp_millis_opt(&chrono::Local, e.jusqu_ms).single().map(|d| d.format("%d/%m %H:%M").to_string()).unwrap_or_default());
+                    }
+                    if let Some(err) = e.erreur {
+                        println!("erreur      {err}");
+                    }
+                }
+            }
+            Ok(())
+        }
+        Some("synchro") => {
+            use bscreen_macos::synchro;
+            if let Some(n) = arguments.iter().position(|a| a == "--dernieres-minutes").and_then(|i| arguments.get(i + 1)).and_then(|n| n.parse::<i64>().ok()) {
+                synchro::partir_de(chrono::Local::now().timestamp_millis() - n * 60_000);
+            }
+            let b = synchro::envoyer(None)?;
+            println!("{} tranche(s), {} ligne(s), {} fichier(s), {} Mo", b.tranches, b.lignes, b.fichiers, b.octets / 1_048_576);
             Ok(())
         }
         Some("couts") => crate::ask::bilan_couts(arguments.get(1).and_then(|j| j.parse().ok()).unwrap_or(30)),

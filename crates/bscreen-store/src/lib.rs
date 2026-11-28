@@ -1199,6 +1199,81 @@ impl Base {
         Ok(total)
     }
 
+    /// Ce qui part sur le serveur pour la plage ]debut_ms, fin_ms] (copie de la formule gratuite).
+    /// Jamais rien de privé : ni les images verrouillées, ni une vidéo qui en contient encore
+    /// (pas encore retirées), ni les voix, textes et recherches de ces moments-là.
+    pub fn lot_pour_le_serveur(&self, debut_ms: i64, fin_ms: i64) -> Result<bscreen_core::synchro::Lot> {
+        use bscreen_core::synchro::{Apparition, Image, Lot, Morceau, Recherche, Texte, Voix};
+        // Un moment est privé s'il y a une image privée à 10 s près.
+        const PRIVE_PRES: &str = "EXISTS (SELECT 1 FROM images p WHERE p.privee = 1 AND p.quand_ms BETWEEN ?a - 10000 AND ?b + 10000)";
+        let pres = |a: &str, b: &str| PRIVE_PRES.replace("?a", a).replace("?b", b);
+        let c = &self.connexion;
+        let mut lot = Lot::default();
+        let mut r = c.prepare(&format!(
+            "SELECT DISTINCT m.id, m.ecran, m.fichier, m.debut_ms, m.fin_ms, m.largeur, m.hauteur, m.octets FROM morceaux m
+             WHERE ((m.fin_ms > ?1 AND m.fin_ms <= ?2) OR m.id IN (SELECT morceau FROM images WHERE quand_ms > ?1 AND quand_ms <= ?2))
+               AND NOT EXISTS (SELECT 1 FROM images p WHERE p.morceau = m.id AND p.privee = 1 AND p.fichier_prive IS NULL)"
+        ))?;
+        lot.morceaux = r
+            .query_map(params![debut_ms, fin_ms], |l| {
+                Ok(Morceau { id: l.get(0)?, ecran: l.get(1)?, fichier: l.get(2)?, debut_ms: l.get(3)?, fin_ms: l.get(4)?, largeur: l.get(5)?, hauteur: l.get(6)?, octets: l.get(7)? })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut r = c.prepare(
+            "SELECT id, morceau, quand_ms, position_ms, ecran, app_bundle, app_nom, fenetre, url FROM images
+             WHERE quand_ms > ?1 AND quand_ms <= ?2 AND privee = 0 ORDER BY quand_ms",
+        )?;
+        lot.images = r
+            .query_map(params![debut_ms, fin_ms], |l| {
+                Ok(Image { id: l.get(0)?, morceau: l.get(1)?, quand_ms: l.get(2)?, position_ms: l.get(3)?, ecran: l.get(4)?, app_bundle: l.get(5)?, app_nom: l.get(6)?, fenetre: l.get(7)?, url: l.get(8)? })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        // Les morceaux gardés sont ceux des images gardées (ou finis dans la plage).
+        let mut r = c.prepare(&format!(
+            "SELECT a.id, a.texte, a.ecran, a.debut_ms, a.fin_ms, a.source, a.vu, t.contenu FROM apparitions a JOIN textes t ON t.id = a.texte
+             WHERE a.fin_ms > ?1 AND a.fin_ms <= ?2 AND NOT {}",
+            pres("a.debut_ms", "a.fin_ms")
+        ))?;
+        let mut textes_vus = std::collections::HashSet::new();
+        for ligne in r.query_map(params![debut_ms, fin_ms], |l| {
+            Ok((
+                Apparition { id: l.get(0)?, texte: l.get(1)?, ecran: l.get(2)?, debut_ms: l.get(3)?, fin_ms: l.get(4)?, source: l.get(5)?, vu: l.get(6)? },
+                l.get::<_, String>(7)?,
+            ))
+        })? {
+            let (a, contenu) = ligne?;
+            if textes_vus.insert(a.texte) {
+                lot.textes.push(Texte { id: a.texte, contenu });
+            }
+            lot.apparitions.push(a);
+        }
+        let mut r = c.prepare(&format!(
+            "SELECT v.id, v.source, v.debut_ms, v.fin_ms, v.fichier, v.texte, l.nom FROM voix v LEFT JOIN locuteurs l ON l.id = v.locuteur_id
+             WHERE v.debut_ms > ?1 AND v.debut_ms <= ?2 AND v.texte IS NOT NULL AND NOT {}",
+            pres("v.debut_ms", "v.fin_ms")
+        ))?;
+        lot.voix = r
+            .query_map(params![debut_ms, fin_ms], |l| {
+                Ok(Voix { id: l.get(0)?, source: l.get(1)?, debut_ms: l.get(2)?, fin_ms: l.get(3)?, fichier: l.get(4)?, texte: l.get(5)?, locuteur: l.get(6)? })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut r = c.prepare(&format!(
+            "SELECT id, quand_ms, moteur, requete, url FROM recherches WHERE quand_ms > ?1 AND quand_ms <= ?2 AND NOT {}",
+            pres("quand_ms", "quand_ms")
+        ))?;
+        lot.recherches = r
+            .query_map(params![debut_ms, fin_ms], |l| {
+                Ok(Recherche { id: l.get(0)?, quand_ms: l.get(1)?, moteur: l.get(2)?, requete: l.get(3)?, url: l.get(4)? })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(lot)
+    }
+
+    /// Le plus vieux moment enregistré (point de départ de la première copie sur le serveur).
+    pub fn premier_moment_ms(&self) -> Result<Option<i64>> {
+        Ok(self.connexion.query_row("SELECT min(quand_ms) FROM images", [], |r| r.get(0))?)
+    }
+
     /// Combien d'images de ces apps la période compte, pas encore verrouillées (essai à blanc).
     pub fn compter_images_apps(&self, apres_ms: i64, jusqu_ms: i64, apps: &[&str]) -> Result<usize> {
         let mut total = 0;
@@ -2658,6 +2733,41 @@ impl Base {
 
 #[cfg(test)]
 mod tests {
+
+    /// Ce qui part sur le serveur : jamais un moment privé, ni la vidéo qui le contient encore, ni
+    /// les voix entendues pendant ce temps.
+    #[test]
+    fn lot_pour_le_serveur_sans_rien_de_prive() {
+        let base = Base::en_memoire().unwrap();
+        let ouvert = |fichier: &str, debut: i64| {
+            base.nouveau_morceau(&NouveauMorceau { ecran: 1, fichier, debut_ms: debut, largeur: 10, hauteur: 10 }).unwrap()
+        };
+        let image = |morceau: i64, quand: i64| {
+            base.ajouter_image(&NouvelleImage { morceau, quand_ms: quand, position_ms: 0, ecran: 1, app_bundle: Some("com.apple.Safari"), app_nom: Some("Safari"), aire: 1.0, declenchee: false }).unwrap()
+        };
+        // Un morceau normal, un morceau avec une image privée pas encore retirée.
+        let normal = ouvert("video/a.mp4", 1_000);
+        image(normal, 2_000);
+        base.fermer_morceau(normal, 60_000, 10).unwrap();
+        let avec_prive = ouvert("video/b.mp4", 100_000);
+        image(avec_prive, 101_000);
+        image(avec_prive, 150_000);
+        base.fermer_morceau(avec_prive, 160_000, 10).unwrap();
+        base.noter_privee(1, 149_000, 151_000).unwrap();
+        // Une voix pendant le moment privé, une autre bien plus tard.
+        for (debut, fichier) in [(150_500, "audio/prive.aac"), (300_000, "audio/libre.aac")] {
+            base.ajouter_voix(0, debut, debut + 2_000, fichier, None, None).unwrap();
+        }
+        for v in base.voix_entre(0, 400_000).unwrap() {
+            base.noter_transcription(&v, "bonjour", "[]", "essai").unwrap();
+        }
+        let lot = base.lot_pour_le_serveur(0, 400_000).unwrap();
+        let fichiers: Vec<&str> = lot.morceaux.iter().map(|m| m.fichier.as_str()).collect();
+        assert_eq!(fichiers, vec!["video/a.mp4"], "la vidéo qui contient encore une image privée reste");
+        assert_eq!(lot.images.iter().map(|i| i.quand_ms).collect::<Vec<_>>(), vec![2_000, 101_000]);
+        assert_eq!(lot.voix.iter().map(|v| v.fichier.as_str()).collect::<Vec<_>>(), vec!["audio/libre.aac"]);
+    }
+
     use super::*;
 
     fn base_avec_un_morceau() -> (Base, i64) {

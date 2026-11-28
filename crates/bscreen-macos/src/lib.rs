@@ -20,6 +20,7 @@ pub mod effacement;
 pub mod dictee;
 pub mod mises_a_jour;
 pub mod rapports;
+pub mod synchro;
 pub mod empreintes;
 pub mod encodage;
 pub mod fenetres;

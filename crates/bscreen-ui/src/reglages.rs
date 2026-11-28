@@ -138,6 +138,10 @@ pub trait SourceReglages: Send + Sync {
     fn serveur_rapports(&self) -> bool {
         false
     }
+    /// « Rechercher une mise à jour » ; faux si cette version ne sait pas se mettre à jour.
+    fn verifier_mises_a_jour(&self) -> bool {
+        false
+    }
 }
 
 struct ReglagesOuverts(Option<AnyWindowHandle>);
@@ -677,6 +681,19 @@ impl FenetreReglages {
                     t!("Signées par l'éditeur ; sinon, proposées", "Signed by the publisher; otherwise, offered"),
                     interrupteur("maj-auto", maj_auto, true, cx.listener(move |f, _: &ClickEvent, _, cx| {
                         f.changer(Changement::MisesAJourAuto(!maj_auto), cx)
+                    })),
+                )
+                .into_any_element(),
+                ligne(
+                    t!("Rechercher une mise à jour", "Check for updates"),
+                    self.etat.version.clone(),
+                    bouton("maj-maintenant", t!("Rechercher", "Check")).on_click(cx.listener(|f, _: &ClickEvent, _, cx| {
+                        if !f.source.verifier_mises_a_jour() {
+                            f.annoncer(
+                                t!("Cette version ne se met pas à jour toute seule", "This version doesn't update itself"),
+                                cx,
+                            );
+                        }
                     })),
                 )
                 .into_any_element(),

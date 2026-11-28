@@ -84,6 +84,10 @@ fn demarrer(cx: &mut App) {
     bscreen_macos::sens::demarrer();
     // Recherche dans les images : une image par scène, regardée en fond, et questions.
     bscreen_macos::images::demarrer_avec(true);
+    // Mises à jour automatiques (Sparkle), si cette version sait où les chercher.
+    if let Err(e) = bscreen_macos::mises_a_jour::demarrer(bscreen_macos::barre::reglages().mises_a_jour_auto) {
+        tracing::warn!(%e, "mises à jour");
+    }
     // Un plantage depuis le dernier lancement : son rapport, proposé (ou envoyé, au choix), une fois
     // B-Screen bien démarré.
     cx.spawn(async move |cx| {
@@ -1278,6 +1282,10 @@ impl SourceReglages for SourceReglagesMac {
 
     fn serveur_rapports(&self) -> bool {
         !bscreen_macos::rapports::ADRESSE.is_empty()
+    }
+
+    fn verifier_mises_a_jour(&self) -> bool {
+        bscreen_macos::mises_a_jour::verifier_maintenant()
     }
 }
 

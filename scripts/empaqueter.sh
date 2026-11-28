@@ -21,6 +21,17 @@ for argument in "$@"; do
 	esac
 done
 
+# Réglages de distribution, gardés hors du dépôt : adresses des serveurs (rapports, mises à jour),
+# clé publique des mises à jour, identité de signature.
+#   BSCREEN_RAPPORTS_URL   où envoyer les rapports de plantage (compilé dans l'app)
+#   BSCREEN_MAJ_URL        la liste des versions (appcast.xml) pour Sparkle
+#   BSCREEN_MAJ_CLE        la clé publique EdDSA de l'éditeur (scripts/sparkle.sh puis generate_keys)
+CONFIG="${BSCREEN_DISTRIBUTION:-$HOME/.config/b-screen/distribution.env}"
+if [[ -f "$CONFIG" ]]; then
+	# shellcheck source=/dev/null
+	set -a; source "$CONFIG"; set +a
+fi
+
 IDENTITE="${BSCREEN_IDENTITE:-Apple Development: Julien Bonzi (MVNVD9QQFD)}"
 DESTINATION="${BSCREEN_DESTINATION:-$HOME/Applications}"
 APP=target/B-Screen.app
@@ -41,6 +52,13 @@ BUILD=$(git rev-list --count HEAD 2>/dev/null || echo 1)
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BINAIRE" "$APP/Contents/MacOS/bscreen"
 sed -e "s/@VERSION@/$VERSION/" -e "s/@BUILD@/$BUILD/" assets/Info.plist > "$APP/Contents/Info.plist"
+# Mises à jour : l'adresse de la liste des versions et la clé publique, si elles sont réglées.
+if [[ -n "${BSCREEN_MAJ_URL:-}" && -n "${BSCREEN_MAJ_CLE:-}" ]]; then
+	/usr/libexec/PlistBuddy -c "Add :SUFeedURL string $BSCREEN_MAJ_URL" \
+		-c "Add :SUPublicEDKey string $BSCREEN_MAJ_CLE" \
+		-c "Add :SUEnableAutomaticChecks bool true" \
+		-c "Add :SUScheduledCheckInterval integer 86400" "$APP/Contents/Info.plist"
+fi
 cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # Licence, contrat d'utilisation (montré à l'accueil) et mentions des composants de tiers.
 mkdir -p "$APP/Contents/Resources/licences"
@@ -67,7 +85,19 @@ else
 	echo "modèle d'images absent (outils/coreml) : la recherche dans les images sera éteinte" >&2
 fi
 
-codesign --force --options runtime --timestamp=none \
+# Sparkle (mises à jour) : joint et signé pièce par pièce avec la même identité que l'app.
+scripts/sparkle.sh >/dev/null
+mkdir -p "$APP/Contents/Frameworks"
+cp -R assets/Sparkle/Sparkle.framework "$APP/Contents/Frameworks/"
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
+HORODATAGE="--timestamp=none"
+[[ "$IDENTITE" == Developer\ ID* ]] && HORODATAGE="--timestamp"
+for piece in "$SPARKLE/XPCServices/Installer.xpc" "$SPARKLE/XPCServices/Downloader.xpc" "$SPARKLE/Autoupdate" "$SPARKLE/Updater.app"; do
+	codesign --force --options runtime $HORODATAGE --preserve-metadata=entitlements --sign "$IDENTITE" "$piece"
+done
+codesign --force --options runtime $HORODATAGE --sign "$IDENTITE" "$APP/Contents/Frameworks/Sparkle.framework"
+
+codesign --force --options runtime $HORODATAGE \
 	--entitlements assets/B-Screen.entitlements \
 	--sign "$IDENTITE" "$APP"
 codesign --verify --strict "$APP"

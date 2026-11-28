@@ -28,7 +28,7 @@ tokenizers = { version = "0.22", default-features = false, features = ["fancy-re
 url = "2"
 objc2.workspace = true
 block2.workspace = true
-objc2-foundation = { workspace = true, features = ["std", "block2", "NSArray", "NSData", "NSDate", "NSDictionary", "NSFileManager", "NSError", "NSLocale", "NSNotification", "NSObject", "NSOperation", "NSSet", "NSGeometry", "NSRange", "NSString", "NSTimer", "NSURL", "NSValue"] }
+objc2-foundation = { workspace = true, features = ["std", "block2", "NSArray", "NSBundle", "NSData", "NSDate", "NSDictionary", "NSFileManager", "NSError", "NSLocale", "NSNotification", "NSObject", "NSOperation", "NSSet", "NSGeometry", "NSRange", "NSString", "NSTimer", "NSURL", "NSValue"] }
 objc2-app-kit = { workspace = true, features = ["std", "block2", "libc", "objc2-core-foundation", "objc2-core-graphics", "NSAlert", "NSApplication", "NSButton", "NSControl", "NSSecureTextField", "NSTextField", "NSColor", "NSEvent", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSPasteboard", "NSResponder", "NSRunningApplication", "NSScreen", "NSView", "NSWindow", "NSWorkspace"] }
 objc2-av-foundation = { workspace = true, features = ["std", "block2", "objc2-core-media", "objc2-core-video", "AVAsset", "AVAssetImageGenerator", "AVAssetReader", "AVAssetReaderOutput", "AVAssetTrack", "AVAssetWriter", "AVAssetWriterInput", "AVCaptureDevice", "AVMediaFormat", "AVVideoSettings", "objc2-core-graphics"] }
 objc2-service-management = { workspace = true, features = ["std", "objc2", "objc2-foundation", "SMAppService"] }

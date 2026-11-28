@@ -40,7 +40,42 @@ pub enum Evenement {
     Envoye { outil: String, contenu: String },
     /// Un morceau de la réponse, à mettre au bout (elle s'écrit au fil de l'eau).
     Morceau(String),
+    /// Ce que la réponse a consommé (jetons et coût au tarif de l'API), juste avant `Fini`.
+    Cout(Consommation),
     Fini { erreur: Option<String>, secondes: f64 },
+}
+
+/// La consommation d'une question : jetons lus (dont le cache) et écrits, coût au tarif de l'API.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Consommation {
+    pub modele: String,
+    /// Jetons d'entrée hors cache.
+    pub entree: u64,
+    /// Jetons d'entrée relus dans le cache (dix fois moins chers).
+    pub cache_lu: u64,
+    /// Jetons d'entrée mis en cache (un peu plus chers, une fois).
+    pub cache_ecrit: u64,
+    pub sortie: u64,
+    /// En dollars, au tarif public de l'API (Claude Code le calcule, même avec un abonnement).
+    pub cout_usd: f64,
+}
+
+impl Consommation {
+    /// Tous les jetons d'entrée, cache compris.
+    pub fn lus(&self) -> u64 {
+        self.entree + self.cache_lu + self.cache_ecrit
+    }
+}
+
+/// « 18 k » : un nombre de jetons court.
+pub fn jetons_courts(n: u64) -> String {
+    if n >= 10_000 {
+        format!("{} k", (n + 500) / 1000)
+    } else if n >= 1000 {
+        format!("{:.1} k", n as f64 / 1000.0).replace('.', ",")
+    } else {
+        n.to_string()
+    }
 }
 
 /// Un moment cité par la réponse, pour sa carte de source.
@@ -223,6 +258,8 @@ pub struct Ask {
     lectures: Vec<Lecture>,
     erreur: Option<String>,
     secondes: Option<f64>,
+    /// Ce qu'a consommé la dernière réponse.
+    cout: Option<Consommation>,
     /// Ce qui est parti du Mac : déplié ?
     envoi_deplie: bool,
     deplie: Option<usize>,
@@ -287,6 +324,7 @@ impl Ask {
             lectures: Vec::new(),
             erreur: None,
             secondes: None,
+            cout: None,
             envoi_deplie: false,
             deplie: None,
             sources: Vec::new(),
@@ -331,6 +369,7 @@ impl Ask {
         self.sources.clear();
         self.erreur = None;
         self.secondes = None;
+        self.cout = None;
         self.precedent = None;
         // Nouvelle conversation : un Claude neuf, lancé tout de suite.
         self.source.oublier();
@@ -398,6 +437,7 @@ impl Ask {
         self.sources.clear();
         self.erreur = None;
         self.secondes = None;
+        self.cout = None;
         self.envoi_deplie = false;
         self.deplie = None;
         window.resize(size(px(LARGEUR_PANNEAU + 2.0 * MARGE), px(HAUTEUR_REPONSE)));
@@ -455,6 +495,7 @@ impl Ask {
                 }
             }
             Evenement::Morceau(texte) => self.reponse.push_str(&texte),
+            Evenement::Cout(c) => self.cout = Some(c),
             Evenement::Fini { erreur, secondes } => {
                 self.etat = Etat::Fini;
                 self.erreur = erreur;
@@ -915,7 +956,19 @@ impl Ask {
             pied = pied.child(touche("⌘N", "Nouvelle question"));
         }
         if let Some(s) = self.secondes {
-            pied = pied.child(div().flex_shrink_0().child(format!("{s:.0} s")));
+            let cout = self
+                .cout
+                .as_ref()
+                .filter(|c| c.lus() > 0)
+                .map(|c| {
+                    format!(
+                        " · {} jetons · {}",
+                        jetons_courts(c.lus() + c.sortie),
+                        format!("{:.3} $", c.cout_usd).replace('.', ",")
+                    )
+                })
+                .unwrap_or_default();
+            pied = pied.child(div().flex_shrink_0().child(format!("{s:.0} s{cout}")));
         }
         pied.child(div().ml_auto().child(touche("esc", "Fermer")))
     }

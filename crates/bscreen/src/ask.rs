@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use anyhow::{Context, Result, anyhow};
 use bscreen_store::Base;
-use bscreen_ui::ask::{Arret, Evenement};
+use bscreen_ui::ask::{Arret, Consommation, Evenement};
 use chrono::{Datelike, Local};
 
 /// Les outils de la mémoire que Claude peut appeler (tous en lecture seule).
@@ -99,6 +99,9 @@ struct ClaudePret {
     lignes: std::sync::mpsc::Receiver<String>,
     /// Questions déjà posées dans cette conversation.
     questions: usize,
+    /// Coût total de cette conversation jusqu'ici (Claude Code le donne cumulé) : la question
+    /// suivante coûte la différence.
+    cout_cumule: f64,
 }
 
 static PRET: Mutex<Option<ClaudePret>> = Mutex::new(None);
@@ -152,6 +155,7 @@ fn lancer_claude(modele: &str) -> Result<ClaudePret> {
         entree,
         lignes,
         questions: 0,
+        cout_cumule: 0.0,
     })
 }
 
@@ -275,7 +279,10 @@ pub fn demander(question: &str, precedent: Option<(&str, &str)>, envoi: Box<dyn 
         }
         claude.questions += 1;
         // 3. La réponse, au fil de l'eau, jusqu'au résultat de ce tour.
-        let mut etat = Lecteur::default();
+        let mut etat = Lecteur {
+            cout_avant: claude.cout_cumule,
+            ..Lecteur::default()
+        };
         let mut fin_recue = false;
         while !fin_recue {
             if annule_fil.load(std::sync::atomic::Ordering::SeqCst) {
@@ -292,6 +299,10 @@ pub fn demander(question: &str, precedent: Option<(&str, &str)>, envoi: Box<dyn 
                 continue;
             };
             for e in etat.traduire(&evenement) {
+                if let Evenement::Cout(c) = &e {
+                    claude.cout_cumule += c.cout_usd;
+                    noter_cout(c, debut.elapsed().as_secs_f64(), claude.questions > 1);
+                }
                 if let Evenement::Fini { erreur, .. } = e {
                     fin_recue = true;
                     // La durée vue par Julien : depuis la question, contexte compris.
@@ -455,6 +466,98 @@ fn demander_au_mac(question: &str, precedent: Option<(&str, &str)>, envoi: Box<d
     }))
 }
 
+/// Le relevé des questions : une ligne par réponse (jamais la question ni la réponse), dans les
+/// données chiffrées. `bscreen couts` en fait le bilan.
+pub fn fichier_couts() -> PathBuf {
+    bscreen_core::chemins::donnees().join("ask-couts.jsonl")
+}
+
+fn noter_cout(c: &Consommation, secondes: f64, suite: bool) {
+    let ligne = serde_json::json!({
+        "quand_ms": chrono::Local::now().timestamp_millis(),
+        "modele": c.modele,
+        "entree": c.entree,
+        "cache_lu": c.cache_lu,
+        "cache_ecrit": c.cache_ecrit,
+        "sortie": c.sortie,
+        "cout_usd": c.cout_usd,
+        "secondes": secondes,
+        "suite": suite,
+    });
+    let ecrit = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(fichier_couts())
+        .and_then(|mut f| {
+            use std::io::Write;
+            writeln!(f, "{ligne}")
+        });
+    match ecrit {
+        Ok(()) => tracing::info!(
+            modele = c.modele,
+            jetons_lus = c.lus(),
+            cache_lu = c.cache_lu,
+            sortie = c.sortie,
+            cout_usd = format!("{:.4}", c.cout_usd),
+            "Ask : consommation de la question"
+        ),
+        Err(e) => tracing::warn!(%e, "Ask : consommation pas notée"),
+    }
+}
+
+/// `bscreen couts [jours]` : ce qu'ont coûté les questions à Ask, au tarif de l'API.
+pub fn bilan_couts(jours: i64) -> Result<()> {
+    let depuis = chrono::Local::now().timestamp_millis() - jours * 86_400_000;
+    let texte = std::fs::read_to_string(fichier_couts()).unwrap_or_default();
+    let lignes: Vec<serde_json::Value> = texte
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .filter(|v: &serde_json::Value| v["quand_ms"].as_i64().unwrap_or(0) >= depuis)
+        .collect();
+    if lignes.is_empty() {
+        println!("Aucune question à Claude notée sur les {jours} derniers jours (le relevé commence le 28/11/2026).");
+        return Ok(());
+    }
+    let f = |v: &serde_json::Value, cle: &str| v[cle].as_f64().unwrap_or(0.0);
+    let mut modeles: std::collections::BTreeMap<String, Vec<&serde_json::Value>> = Default::default();
+    for v in &lignes {
+        modeles.entry(v["modele"].as_str().unwrap_or("?").to_string()).or_default().push(v);
+    }
+    let total: f64 = lignes.iter().map(|v| f(v, "cout_usd")).sum();
+    let premier = lignes.iter().filter_map(|v| v["quand_ms"].as_i64()).min().unwrap_or(depuis);
+    let jours_vus = ((chrono::Local::now().timestamp_millis() - premier) as f64 / 86_400_000.0).max(1.0);
+    println!("Ask, {} question(s) sur {jours} jour(s), au tarif de l'API : {:.2} $", lignes.len(), total);
+    for (modele, vs) in &modeles {
+        let mut couts: Vec<f64> = vs.iter().map(|v| f(v, "cout_usd")).collect();
+        couts.sort_by(f64::total_cmp);
+        let rang = |p: f64| couts[((couts.len() - 1) as f64 * p).round() as usize];
+        let lus: f64 = vs.iter().map(|v| f(v, "entree") + f(v, "cache_lu") + f(v, "cache_ecrit")).sum::<f64>() / vs.len() as f64;
+        let relus: f64 = vs.iter().map(|v| f(v, "cache_lu")).sum::<f64>() / vs.len() as f64;
+        let ecrits: f64 = vs.iter().map(|v| f(v, "sortie")).sum::<f64>() / vs.len() as f64;
+        let secondes: f64 = vs.iter().map(|v| f(v, "secondes")).sum::<f64>() / vs.len() as f64;
+        println!(
+            "  {modele} : {} question(s) · par question : médiane {:.3} $, 9 sur 10 sous {:.3} $, la plus chère {:.3} $",
+            vs.len(),
+            rang(0.5),
+            rang(0.9),
+            couts[couts.len() - 1]
+        );
+        println!(
+            "      en moyenne {:.0} jetons lus (dont {:.0} % relus du cache), {:.0} écrits, {:.1} s",
+            lus,
+            if lus > 0.0 { 100.0 * relus / lus } else { 0.0 },
+            ecrits,
+            secondes
+        );
+    }
+    println!(
+        "  À ce rythme : {:.1} question(s) par jour, {:.2} $ par mois.",
+        lignes.len() as f64 / jours_vus.min(jours as f64),
+        total / jours_vus.min(jours as f64) * 30.0
+    );
+    Ok(())
+}
+
 /// Le contexte de la question, cherché sur le Mac (jamais les moments privés).
 pub fn preparer_contexte(question: &str) -> String {
     preparer_contexte_avec(question, bscreen_api::contexte::Budget::COMPLET)
@@ -533,6 +636,8 @@ struct Lecteur {
     morceaux_recus: bool,
     /// Un bloc de texte a déjà été écrit (les suivants commencent par un saut de paragraphe).
     deja_du_texte: bool,
+    /// Coût cumulé de la conversation avant cette question.
+    cout_avant: f64,
 }
 
 impl Lecteur {
@@ -627,6 +732,23 @@ impl Lecteur {
                 } else {
                     None
                 };
+                // `usage` : ce tour seulement ; `total_cost_usd` : toute la conversation (cumulé).
+                let u = &e["usage"];
+                let nombre = |cle: &str| u[cle].as_u64().unwrap_or(0);
+                let modele = e["modelUsage"]
+                    .as_object()
+                    .and_then(|m| m.keys().next().cloned())
+                    .unwrap_or_default();
+                if let Some(total) = e["total_cost_usd"].as_f64() {
+                    sortie.push(Evenement::Cout(Consommation {
+                        modele,
+                        entree: nombre("input_tokens"),
+                        cache_lu: nombre("cache_read_input_tokens"),
+                        cache_ecrit: nombre("cache_creation_input_tokens"),
+                        sortie: nombre("output_tokens"),
+                        cout_usd: (total - self.cout_avant).max(0.0),
+                    }));
+                }
                 sortie.push(Evenement::Fini {
                     erreur,
                     secondes: e["duration_ms"].as_f64().unwrap_or(0.0) / 1000.0,
@@ -705,5 +827,27 @@ mod tests {
             }]
         );
         assert_eq!(decrire(&serde_json::json!({"requete":"appel Léa"})), "« appel Léa »");
+    }
+
+    /// Deuxième question d'une conversation : `usage` est celui du tour, le coût est cumulé.
+    #[test]
+    fn cout_d_une_question_de_suite() {
+        let mut lecteur = Lecteur {
+            cout_avant: 0.10,
+            ..Lecteur::default()
+        };
+        let fin = serde_json::json!({"type":"result","subtype":"success","is_error":false,"duration_ms":2000,
+            "total_cost_usd":0.13,
+            "usage":{"input_tokens":2,"cache_read_input_tokens":11000,"cache_creation_input_tokens":3000,"output_tokens":400},
+            "modelUsage":{"claude-sonnet-5-5":{"costUSD":0.13}}});
+        let evenements = lecteur.traduire(&fin);
+        let Evenement::Cout(c) = &evenements[0] else { panic!("pas de coût : {evenements:?}") };
+        assert_eq!(c.modele, "claude-sonnet-5-5");
+        assert_eq!(c.lus(), 14_002);
+        assert_eq!(c.sortie, 400);
+        assert!((c.cout_usd - 0.03).abs() < 1e-9);
+        assert!(matches!(evenements[1], Evenement::Fini { erreur: None, .. }));
+        assert_eq!(bscreen_ui::ask::jetons_courts(14_402), "14 k");
+        assert_eq!(bscreen_ui::ask::jetons_courts(1_450), "1,4 k");
     }
 }

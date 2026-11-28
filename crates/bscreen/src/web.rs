@@ -467,7 +467,7 @@ fn demander(q: HashMap<String, String>) -> Response {
             let Some(session) = s.get_mut(&id) else { return };
             match e {
                 Evenement::Lecture { quoi, .. } => session.lectures.push(quoi),
-                Evenement::Envoye { .. } => {}
+                Evenement::Envoye { .. } | Evenement::Cout(_) => {}
                 Evenement::Morceau(m) => session.texte.push_str(&m),
                 Evenement::Fini { erreur, secondes } => session.fini = Some((erreur, secondes)),
             }

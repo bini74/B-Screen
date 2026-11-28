@@ -27,6 +27,7 @@ Utilisation :
   bscreen essai-appel   les apps qui se servent du micro, et s'il y a un appel
   bscreen corrections [--oublier N]  les corrections retenues par Ask (ou en oublier une)
   bscreen mesures [jours] le bilan de la semaine de mesures face aux objectifs du plan
+  bscreen couts [jours]  ce qu'ont coûté les questions à Ask (jetons, dollars au tarif de l'API)
   bscreen archive        où en est l'archive (serveur réglé dans les réglages)
   bscreen archiver [--a-blanc] [--age N] [--jours J]  envoie sur l'archive ce qui a plus de N jours
   bscreen archive-essai  aller-retour complet sur une seule vidéo, puis tout est remis comme avant
@@ -517,6 +518,7 @@ fn main() -> Result<()> {
             Ok(())
         }
         // bscreen mesures [jours] : le bilan de la semaine de mesures (phase 11.3).
+        Some("couts") => crate::ask::bilan_couts(arguments.get(1).and_then(|j| j.parse().ok()).unwrap_or(30)),
         Some("mesures") => semaine::bilan(arguments.get(1).and_then(|j| j.parse().ok()).unwrap_or(7)),
         // bscreen banc-d-essai [--reponses] [--contexte N] : le banc d'essai de la recherche (7.9),
         // sur une semaine inventée rangée en mémoire (la vraie base n'est ni lue ni écrite).
@@ -613,6 +615,16 @@ fn main() -> Result<()> {
                         print!("{t}");
                         let _ = std::io::stdout().flush();
                     }
+                    bscreen_ui::ask::Evenement::Cout(c) => println!(
+                        "\n[{:.1} s] {} : {} jetons lus (dont {} relus du cache, {} mis en cache), {} écrits, {:.4} $",
+                        depart.elapsed().as_secs_f64(),
+                        c.modele,
+                        c.lus(),
+                        c.cache_lu,
+                        c.cache_ecrit,
+                        c.sortie,
+                        c.cout_usd
+                    ),
                     bscreen_ui::ask::Evenement::Fini { erreur, secondes } => {
                         println!("fini en {secondes:.1} s{}", erreur.map(|e| format!(" — {e}")).unwrap_or_default());
                         break;

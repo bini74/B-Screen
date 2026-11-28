@@ -34,6 +34,51 @@ use serde_json::{Value, json};
 
 const PAGE: &str = include_str!("web/index.html");
 const ICONE: &str = include_str!("../../../assets/logo-strates.svg");
+
+/// La page en anglais : ces morceaux de la page française, remplacés tels quels.
+const PAGE_EN: &[(&str, &str)] = &[
+    (r#"<html lang="fr">"#, r#"<html lang="en">"#),
+    (r#">Mémoire en ligne<"#, r#">Memory online<"#),
+    (r#""Mémoire en ligne""#, r#""Memory online""#),
+    (r#"placeholder="que cherches-tu ?""#, r#"placeholder="what are you looking for?""#),
+    (r#"aria-label="Dicter la recherche""#, r#"aria-label="Dictate the search""#),
+    (r#"Des mots, une idée (« la facture d'électricité »), ce qu'il y avait sur l'image (« voiture rouge »). <code>@safari</code> <code>@hier</code> filtrent."#, r#"Words, an idea (“the electricity bill”), what was in the image (“red car”). <code>@safari</code> <code>@yesterday</code> filter."#),
+    (r#"aria-label="Parler à B-Screen""#, r#"aria-label="Talk to B-Screen""#),
+    (r#">Touche l'orbe pour parler<"#, r#">Touch the orb to speak<"#),
+    (r#"placeholder="ou écris ta question…""#, r#"placeholder="or type your question…""#),
+    (r#"aria-label="Poser la question à voix haute""#, r#"aria-label="Ask out loud""#),
+    (r#"aria-label="Demander""#, r#"aria-label="Ask""#),
+    (r#" Lire toutes les réponses à voix haute</label>"#, r#" Read all answers out loud</label>"#),
+    (r#"data-vue="chercher">Frise<"#, r#"data-vue="chercher">Timeline<"#),
+    (r#"data-vue="demander">Demander<"#, r#"data-vue="demander">Ask<"#),
+    (r#"id="fermer">Fermer<"#, r#"id="fermer">Close<"#),
+    (r#""Accès refusé""#, r#""Access denied""#),
+    (r#"Accès non autorisé<br>Ouvre cette page depuis le Mac :<br>Réglages › Autres programmes › Ouvrir la page"#, r#"Access not allowed<br>Open this page from the Mac:<br>Settings › Other programs › Open the page"#),
+    (r#"`${endroits.length} endroit${endroits.length > 1 ? "s" : ""} · ${r.ms} ms` : "Rien trouvé""#, r#"`${endroits.length} place${endroits.length > 1 ? "s" : ""} · ${r.ms} ms` : "Nothing found""#),
+    (r#"Aucune trace dans la mémoire"#, r#"No trace in the memory"#),
+    (r#""Dit à voix haute""#, r#""Said out loud""#),
+    (r#""Écran")"#, r#""Screen")"#),
+    (r#"class="puce dit">entendu<"#, r#"class="puce dit">heard<"#),
+    (r#"class="puce sens">par le sens<"#, r#"class="puce sens">by meaning<"#),
+    (r#"{ ecoute: "J'écoute…", pense: "Je fouille ta mémoire…", parle: "Je te réponds" }"#, r#"{ ecoute: "Listening…", pense: "Searching your memory…", parle: "Answering" }"#),
+    (r#"(Reconnaissance ? "Touche l'orbe pour parler" : "Écris ta question")"#, r#"(Reconnaissance ? "Touch the orb to speak" : "Type your question")"#),
+    (r#"r.lang = "fr-FR";"#, r#"r.lang = "en-US";"#),
+    (r#""Micro refusé" : "Dictée impossible""#, r#""Microphone denied" : "Dictation unavailable""#),
+    (r#"u.lang = "fr-FR";"#, r#"u.lang = "en-US";"#),
+    (r#"v.lang.startsWith("fr")"#, r#"v.lang.startsWith("en")"#),
+    (r#"'<button class="bouton">Interrompre</button>'"#, r#"'<button class="bouton">Stop</button>'"#),
+    (r#"r.secondes.toFixed(1).replace(".", ",") + " s""#, r#"r.secondes.toFixed(1) + " s""#),
+    (r#">La suite en tiendra compte<"#, r#">Follow-ups will take it into account<"#),
+];
+
+/// La page dans la langue de l'interface (l'anglaise est fabriquée une fois).
+fn page() -> &'static str {
+    static ANGLAISE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    if !bscreen_core::langue::anglais() {
+        return PAGE;
+    }
+    ANGLAISE.get_or_init(|| PAGE_EN.iter().fold(PAGE.to_string(), |page, (fr, en)| page.replace(fr, en)))
+}
 const MANIFESTE: &str = r##"{"name":"B-Screen","short_name":"B-Screen","start_url":"/","display":"standalone","background_color":"#0b0d12","theme_color":"#0b0d12","icons":[{"src":"/icone.svg","sizes":"any","type":"image/svg+xml"}]}"##;
 const COOKIE: &str = "bscreen_web";
 /// Les noms sous lesquels la page peut être appelée (contre le « DNS rebinding ») : le Mac, et
@@ -140,7 +185,7 @@ fn routes(jeton: Arc<String>) -> Router {
         }
     };
     Router::new()
-        .route("/", get(|entetes: HeaderMap| async move { statique(&entetes, PAGE, "text/html; charset=utf-8") }))
+        .route("/", get(|entetes: HeaderMap| async move { statique(&entetes, page(), "text/html; charset=utf-8") }))
         .route("/icone.svg", get(|entetes: HeaderMap| async move { statique(&entetes, ICONE, "image/svg+xml") }))
         .route(
             "/manifest.webmanifest",
@@ -533,6 +578,15 @@ fn arreter_question(q: HashMap<String, String>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Chaque morceau traduit existe dans la page : un changement de la page ne laisse pas de
+    /// français dans la version anglaise sans que ce test le dise.
+    #[test]
+    fn page_anglaise_complete() {
+        for (fr, _) in PAGE_EN {
+            assert!(PAGE.contains(fr), "plus dans la page : {fr}");
+        }
+    }
 
     #[test]
     fn hotes_et_jetons() {

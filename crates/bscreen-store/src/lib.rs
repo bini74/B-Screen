@@ -14,7 +14,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 pub use rusqlite::{Error, Result};
 
 /// Version du schéma, rangée dans `PRAGMA user_version`.
-const VERSION_SCHEMA: i32 = 16;
+const VERSION_SCHEMA: i32 = 17;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE morceaux (
@@ -718,6 +718,16 @@ impl Base {
                 "CREATE VIRTUAL TABLE IF NOT EXISTS textes_fts_vocab USING fts5vocab('textes_fts', 'row');",
             )?;
         }
+        if version < 17 {
+            // La copie sur le serveur : chaque vidéo et chaque voix, envoyée (1), absente du Mac (2)
+            // ou pas encore (0). Rien n'est oublié : ce qui reste à 0 est rattrapé.
+            connexion.execute_batch(
+                "ALTER TABLE morceaux ADD COLUMN envoye INTEGER NOT NULL DEFAULT 0;
+                 ALTER TABLE voix ADD COLUMN envoye INTEGER NOT NULL DEFAULT 0;
+                 CREATE INDEX IF NOT EXISTS morceaux_a_envoyer ON morceaux(id) WHERE envoye = 0;
+                 CREATE INDEX IF NOT EXISTS voix_a_envoyer ON voix(id) WHERE envoye = 0;",
+            )?;
+        }
         if version < VERSION_SCHEMA {
             connexion.pragma_update(None, "user_version", VERSION_SCHEMA)?;
         }
@@ -1267,6 +1277,53 @@ impl Base {
             })?
             .collect::<rusqlite::Result<_>>()?;
         Ok(lot)
+    }
+
+    /// Les vidéos et les voix pas encore envoyées sur le serveur (finies depuis avant `avant_ms`,
+    /// rien de privé), les plus anciennes d'abord : `max` au plus, avec leurs lignes.
+    pub fn fichiers_a_envoyer(&self, avant_ms: i64, max: usize) -> Result<bscreen_core::synchro::Lot> {
+        use bscreen_core::synchro::{Lot, Morceau, Voix};
+        let c = &self.connexion;
+        let mut lot = Lot::default();
+        let mut r = c.prepare(
+            "SELECT m.id, m.ecran, m.fichier, m.debut_ms, m.fin_ms, m.largeur, m.hauteur, m.octets FROM morceaux m
+             WHERE m.envoye = 0 AND m.fin_ms IS NOT NULL AND m.fin_ms < ?1
+               AND NOT EXISTS (SELECT 1 FROM images p WHERE p.morceau = m.id AND p.privee = 1 AND p.fichier_prive IS NULL)
+             ORDER BY m.debut_ms DESC LIMIT ?2",
+        )?;
+        lot.morceaux = r
+            .query_map(params![avant_ms, max as i64], |l| {
+                Ok(Morceau { id: l.get(0)?, ecran: l.get(1)?, fichier: l.get(2)?, debut_ms: l.get(3)?, fin_ms: l.get(4)?, largeur: l.get(5)?, hauteur: l.get(6)?, octets: l.get(7)? })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut r = c.prepare(
+            "SELECT v.id, v.source, v.debut_ms, v.fin_ms, v.fichier, v.texte, l.nom FROM voix v LEFT JOIN locuteurs l ON l.id = v.locuteur_id
+             WHERE v.envoye = 0 AND v.texte IS NOT NULL AND v.fin_ms < ?1
+               AND NOT EXISTS (SELECT 1 FROM images p WHERE p.privee = 1 AND p.quand_ms BETWEEN v.debut_ms - 10000 AND v.fin_ms + 10000)
+             ORDER BY v.debut_ms DESC LIMIT ?2",
+        )?;
+        lot.voix = r
+            .query_map(params![avant_ms, max as i64], |l| {
+                Ok(Voix { id: l.get(0)?, source: l.get(1)?, debut_ms: l.get(2)?, fin_ms: l.get(3)?, fichier: l.get(4)?, texte: l.get(5)?, locuteur: l.get(6)? })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(lot)
+    }
+
+    /// Note qu'un fichier (vidéo ou voix) est sur le serveur (1) ou absent du Mac (2).
+    pub fn noter_envoye(&self, chemin: &str, etat: i64) -> Result<()> {
+        self.connexion.execute("UPDATE morceaux SET envoye = ?2 WHERE fichier = ?1", params![chemin, etat])?;
+        self.connexion.execute("UPDATE voix SET envoye = ?2 WHERE fichier = ?1", params![chemin, etat])?;
+        Ok(())
+    }
+
+    /// Combien de vidéos et de voix attendent d'être envoyées.
+    pub fn fichiers_en_attente(&self) -> Result<i64> {
+        Ok(self.connexion.query_row(
+            "SELECT (SELECT count(*) FROM morceaux WHERE envoye = 0 AND fin_ms IS NOT NULL) + (SELECT count(*) FROM voix WHERE envoye = 0 AND texte IS NOT NULL)",
+            [],
+            |r| r.get(0),
+        )?)
     }
 
     /// Le plus vieux moment enregistré (point de départ de la première copie sur le serveur).
@@ -2766,6 +2823,29 @@ mod tests {
         assert_eq!(fichiers, vec!["video/a.mp4"], "la vidéo qui contient encore une image privée reste");
         assert_eq!(lot.images.iter().map(|i| i.quand_ms).collect::<Vec<_>>(), vec![2_000, 101_000]);
         assert_eq!(lot.voix.iter().map(|v| v.fichier.as_str()).collect::<Vec<_>>(), vec!["audio/libre.aac"]);
+    }
+
+    /// Rien n'est oublié : ce qui n'est pas parti est rattrapé, une fois envoyé il ne revient plus.
+    #[test]
+    fn fichiers_a_rattraper() {
+        let base = Base::en_memoire().unwrap();
+        let m = base.nouveau_morceau(&NouveauMorceau { ecran: 1, fichier: "video/a.mp4", debut_ms: 1_000, largeur: 1, hauteur: 1 }).unwrap();
+        // Pas fini : pas encore.
+        assert!(base.fichiers_a_envoyer(i64::MAX, 10).unwrap().morceaux.is_empty());
+        base.fermer_morceau(m, 60_000, 10).unwrap();
+        base.ajouter_voix(0, 5_000, 7_000, "audio/v.aac", None, None).unwrap();
+        // La voix pas encore transcrite attend ; transcrite, elle part.
+        assert!(base.fichiers_a_envoyer(i64::MAX, 10).unwrap().voix.is_empty());
+        for v in base.voix_entre(0, 10_000).unwrap() {
+            base.noter_transcription(&v, "bonjour", "[]", "essai").unwrap();
+        }
+        let lot = base.fichiers_a_envoyer(i64::MAX, 10).unwrap();
+        assert_eq!((lot.morceaux.len(), lot.voix.len()), (1, 1));
+        assert_eq!(base.fichiers_en_attente().unwrap(), 2);
+        base.noter_envoye("video/a.mp4", 1).unwrap();
+        base.noter_envoye("audio/v.aac", 1).unwrap();
+        assert!(base.fichiers_a_envoyer(i64::MAX, 10).unwrap().est_vide());
+        assert_eq!(base.fichiers_en_attente().unwrap(), 0);
     }
 
     use super::*;

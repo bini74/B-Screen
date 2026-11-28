@@ -43,11 +43,14 @@ fois : sans elle, des données perdues avec le Trousseau ne pourront être récu
 
 **Sur les serveurs de l'éditeur.**
 
-- **Formule gratuite** : tout ce que B-Screen enregistre est aussi copié sur les serveurs de
-  l'éditeur (images de l'écran, texte lu, voix et leur transcription, recherches tapées), pour que
-  votre mémoire et votre assistant restent disponibles ailleurs que sur ce Mac et vous servent de
-  sauvegarde.
-- **Abonnement** : la même copie, ou, à votre choix, tout gardé sur votre Mac seulement.
+Tout ce que B-Screen enregistre est aussi copié sur les serveurs de l'éditeur (images de l'écran,
+texte lu, voix et leur transcription, recherches tapées), pour que votre mémoire et votre assistant
+restent disponibles ailleurs que sur ce Mac et vous servent de sauvegarde. Cette copie fait partie
+du service, en formule gratuite comme avec l'abonnement.
+
+- **Place sur le serveur** : 10 Go en formule gratuite, 30 Go avec l'abonnement. Quand elle est
+  pleine, le plus ancien est effacé du serveur pour faire de la place au plus récent ; il reste sur
+  votre Mac tant que le réglage « Garder » le permet.
 - **Jamais copiés** : les moments de navigation privée et ce qui y a été dit, les apps et sites que
   vous excluez, et tout ce qui est enregistré pendant une pause (rien ne l'est).
 
@@ -58,7 +61,7 @@ service, pour la maintenance, pour l'assistance que vous demandez, et pour répo
 autorités compétentes lorsque la loi l'y oblige (réquisitions judiciaires notamment). Chacun de ces
 accès est inscrit au journal avec son motif.
 
-Vos données copiées sont gardées tant que le compte existe ; vous pouvez à tout moment les exporter
+Vos données copiées sont gardées tant que le compte existe, dans la limite de sa place ; vous pouvez à tout moment les exporter
 ou supprimer le compte et tout ce qu'il contient, sauf obligation légale de conservation. Un compte
 supprimé est effacé des serveurs au plus tard 30 jours après (sauvegardes comprises).
 

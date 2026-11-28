@@ -3,7 +3,7 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use bscreen_core::synchro::{Apparition, Formule, Identifiants, Image, Lot, Morceau, ReponseLot, Session, Texte, Voix};
-use bscreen_serveur::{Etat, comptes, journal, routeur};
+use bscreen_serveur::{Etat, journal, memoire, routeur};
 use http_body_util::BodyExt;
 use tower::ServiceExt;
 
@@ -90,13 +90,6 @@ async fn parcours_complet() {
     assert_eq!(code, StatusCode::OK);
     assert!(corps.starts_with(b"SQLite format 3"));
 
-    // Gratuit : tout garder sur le Mac est refusé ; payant : permis, et plus rien n'est reçu.
-    let actif = serde_json::json!({"actif": true});
-    assert_eq!(appel(&app, "POST", "/api/compte/stockage-local", Some(jeton), json(&actif), &[]).await.0, StatusCode::FORBIDDEN);
-    comptes::changer_formule(&etat.comptes.lock().unwrap(), 1, &Formule::Payante).unwrap();
-    assert_eq!(appel(&app, "POST", "/api/compte/stockage-local", Some(jeton), json(&actif), &[]).await.0, StatusCode::OK);
-    assert_eq!(appel(&app, "POST", "/api/synchro/lot", Some(jeton), json(&lot), &[]).await.0, StatusCode::CONFLICT);
-
     // Connexion : mauvais mot de passe refusé ; 10 essais au plus.
     let mauvais = Identifiants { mot_de_passe: "pas le bon mot de passe".into(), ..id.clone() };
     assert_eq!(appel(&app, "POST", "/api/compte/connexion", None, json(&mauvais), &[]).await.0, StatusCode::UNAUTHORIZED);
@@ -109,12 +102,12 @@ async fn parcours_complet() {
 
     // Le journal a tout noté, et sa chaîne est intacte.
     let n = journal::verifier(&dossier.join("donnees/journal")).unwrap();
-    assert!(n >= 10, "{n} entrées");
+    assert!(n >= 8, "{n} entrées");
     let texte: String = std::fs::read_dir(dossier.join("donnees/journal")).unwrap().flatten()
         .filter(|e| e.file_name().to_string_lossy().ends_with(".jsonl"))
         .map(|e| std::fs::read_to_string(e.path()).unwrap()).collect();
     assert!(!texte.contains("facture"), "le journal ne contient pas la mémoire");
-    for action in ["inscription", "envoi", "lecture-fichier", "recherche", "export", "suppression"] {
+    for action in ["inscription", "envoi", "lecture-fichier", "recherche", "export", "connexion-refusee", "suppression"] {
         assert!(texte.contains(&format!("\"action\":\"{action}\"")), "{action} manque au journal");
     }
     std::fs::remove_dir_all(&dossier).unwrap();
@@ -129,4 +122,47 @@ fn walk(d: &std::path::Path) -> Vec<std::path::PathBuf> {
         }
     }
     v
+}
+
+/// La place pleine : les plus anciens fichiers (et leurs lignes) partent pour faire de la place.
+#[tokio::test]
+async fn rotation_quand_la_place_est_pleine() {
+    let dossier = std::env::temp_dir().join(format!("bscreen-serveur-rotation-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dossier);
+    let etat = Etat::ouvrir(dossier.join("donnees"), &dossier.join("cle")).unwrap();
+    let app = routeur(etat.clone());
+    let id = Identifiants { email: "a@exemple.fr".into(), mot_de_passe: "un mot de passe long".into(), appareil: "Mac".into() };
+    let session: Session = serde_json::from_slice(&appel(&app, "POST", "/api/compte/inscription", None, json(&id), &[]).await.1).unwrap();
+    let jeton = session.jeton.as_str();
+    // Quatre morceaux d'une minute, chacun avec une image.
+    let lot = Lot {
+        morceaux: (1..=4).map(|i| Morceau { id: i, ecran: 1, fichier: format!("video/j/m{i}.mp4"), debut_ms: i * 60_000, fin_ms: Some(i * 60_000 + 59_000), largeur: 1, hauteur: 1, octets: None }).collect(),
+        images: (1..=4).map(|i| Image { id: i, morceau: i, quand_ms: i * 60_000 + 1_000, position_ms: 0, ecran: 1, app_bundle: None, app_nom: None, fenetre: None, url: None }).collect(),
+        ..Lot::default()
+    };
+    assert_eq!(appel(&app, "POST", "/api/synchro/lot", Some(jeton), json(&lot), &[]).await.0, StatusCode::OK);
+    // Place : la base, plus de quoi garder deux fichiers de 100 ko.
+    let base_seule = memoire::place(&memoire::ouvrir(&dossier.join("donnees"), 1).unwrap()).unwrap();
+    *etat.quotas.lock().unwrap() = Some((base_seule + 250_000, base_seule + 750_000));
+    // Envoyés dans le désordre : c'est le moment des morceaux qui compte, pas l'ordre d'arrivée.
+    for i in [2, 1, 4, 3] {
+        let octets: Vec<u8> = (0..100_000u32).map(|n| (n.wrapping_mul(2_654_435_761).wrapping_add(i) >> 13) as u8).collect();
+        let e = bscreen_serveur::coffre::empreinte(&octets);
+        let code = appel(&app, "PUT", &format!("/api/synchro/fichier?chemin=video/j/m{i}.mp4"), Some(jeton), Body::from(octets), &[("x-empreinte", &e)]).await.0;
+        assert_eq!(code, StatusCode::OK);
+    }
+    let base = memoire::ouvrir(&dossier.join("donnees"), 1).unwrap();
+    let restes: Vec<String> = memoire::fichiers(&base).unwrap().into_iter().map(|(_, c)| c).collect();
+    assert_eq!(restes, vec!["video/j/m3.mp4".to_string(), "video/j/m4.mp4".to_string()], "les deux plus récents restent");
+    let images: i64 = base.query_row("SELECT count(*) FROM images", [], |r| r.get(0)).unwrap();
+    assert_eq!(images, 2, "les images des morceaux effacés partent avec eux");
+    assert!(memoire::place(&base).unwrap() <= base_seule + 250_000);
+    let (_, corps) = appel(&app, "GET", "/api/compte", Some(jeton), Body::empty(), &[]).await;
+    let compte: bscreen_core::synchro::Compte = serde_json::from_slice(&corps).unwrap();
+    assert!(compte.octets <= base_seule + 250_000 && compte.octets > 200_000, "{}", compte.octets);
+    let journal: String = std::fs::read_dir(dossier.join("donnees/journal")).unwrap().flatten()
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".jsonl"))
+        .map(|e| std::fs::read_to_string(e.path()).unwrap()).collect();
+    assert!(journal.contains("\"action\":\"rotation\""));
+    std::fs::remove_dir_all(&dossier).unwrap();
 }

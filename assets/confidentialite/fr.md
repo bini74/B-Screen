@@ -26,7 +26,7 @@ les apps et sites que vous excluez, et rien pendant une pause.
 
 | Finalité | Base légale |
 |---|---|
-| Fournir le service : enregistrer, retrouver, copier sur le serveur (formule gratuite, ou abonnement qui copie), répondre avec Ask | Exécution du contrat (art. 6.1.b du RGPD) ; pour les données sensibles que vous enregistrez, votre consentement explicite donné à l'inscription (art. 9.2.a) |
+| Fournir le service : enregistrer, retrouver, copier sur le serveur, répondre avec Ask | Exécution du contrat (art. 6.1.b du RGPD) ; pour les données sensibles que vous enregistrez, votre consentement explicite donné à l'inscription (art. 9.2.a) |
 | Sécurité, maintenance, assistance, correction des bugs | Intérêt légitime de l'éditeur à faire fonctionner un service sûr (art. 6.1.f) |
 | Répondre aux réquisitions des autorités | Obligation légale (art. 6.1.c) |
 | Facturer l'abonnement | Exécution du contrat ; obligations comptables |
@@ -50,8 +50,9 @@ Les serveurs de l'éditeur sont en France ; aucun autre sous-traitant n'a accès
 ## Combien de temps
 
 - Mémoire sur le Mac : selon votre réglage « Garder » (30 jours à toujours).
-- Mémoire copiée sur le serveur : tant que le compte existe ; effacée dans les 30 jours après la
-  suppression du compte (sauvegardes comprises).
+- Mémoire copiée sur le serveur : tant que le compte existe, dans la limite de sa place (10 Go en
+  formule gratuite, 30 Go avec l'abonnement : au-delà, le plus ancien est effacé) ; effacée dans les
+  30 jours après la suppression du compte (sauvegardes comprises).
 - Journal des accès : 1 an. Rapports de plantage : 6 mois.
 - Données de facturation : 10 ans (obligation comptable).
 
@@ -62,7 +63,8 @@ sous Touch ID, secrets affichés (cartes, mots de passe, clés) masqués avant t
 serveur : disques chiffrés, fichiers chiffrés au repos avec les clés de l'éditeur, mots de passe
 hachés (Argon2id), connexions en HTTPS, accès d'administration restreints et journalisés,
 sauvegardes chiffrées. **La mémoire copiée n'est pas chiffrée de bout en bout : l'éditeur peut la
-lire.** Pour que rien ne quitte votre Mac, choisissez l'abonnement avec « Tout garder sur ce Mac ».
+lire.** Pour qu'un moment ne quitte pas votre Mac, utilisez la navigation privée, excluez l'app ou le
+site, ou mettez B-Screen en pause.
 
 ## Vos droits
 

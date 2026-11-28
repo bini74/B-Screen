@@ -62,12 +62,8 @@ fn admin(arguments: &[String], donnees: PathBuf, cle: &std::path::Path) -> Resul
     let base = comptes::ouvrir(&donnees.join("comptes.sqlite"))?;
     match arguments.first().map(String::as_str) {
         Some("comptes") => {
-            for (id, email, formule, local, octets, appareils) in comptes::tous(&base)? {
-                println!(
-                    "{id:>5}  {email:<40} {formule:<9} {:<14} {:>8} Mo  {appareils} appareil(s)",
-                    if local { "garde sur Mac" } else { "copie serveur" },
-                    octets / 1_048_576
-                );
+            for (id, email, formule, octets, appareils) in comptes::tous(&base)? {
+                println!("{id:>5}  {email:<40} {formule:<9} {:>8} Mo  {appareils} appareil(s)", octets / 1_048_576);
             }
             Ok(())
         }

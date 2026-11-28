@@ -19,7 +19,6 @@ CREATE TABLE IF NOT EXISTS comptes (
     email          TEXT    NOT NULL UNIQUE,
     mot_de_passe   TEXT    NOT NULL,
     formule        TEXT    NOT NULL DEFAULT 'gratuite',
-    stockage_local INTEGER NOT NULL DEFAULT 0,
     octets         INTEGER NOT NULL DEFAULT 0,
     cree_ms        INTEGER NOT NULL
 );
@@ -135,13 +134,9 @@ pub fn fermer_session(base: &Connection, appareil: &str) -> Result<()> {
 }
 
 pub fn compte(base: &Connection, id: i64) -> Result<Compte> {
-    Ok(base.query_row("SELECT email, formule, stockage_local, octets FROM comptes WHERE id = ?1", [id], |r| {
-        Ok(Compte {
-            email: r.get(0)?,
-            formule: if r.get::<_, String>(1)? == "payante" { Formule::Payante } else { Formule::Gratuite },
-            stockage_local: r.get(2)?,
-            octets: r.get::<_, i64>(3)? as u64,
-        })
+    Ok(base.query_row("SELECT email, formule, octets FROM comptes WHERE id = ?1", [id], |r| {
+        let formule = if r.get::<_, String>(1)? == "payante" { Formule::Payante } else { Formule::Gratuite };
+        Ok(Compte { email: r.get(0)?, quota: formule.quota(), formule, octets: r.get::<_, i64>(2)? as u64 })
     })?)
 }
 
@@ -154,25 +149,13 @@ pub fn id_par_email(base: &Connection, email: &str) -> Result<i64> {
 
 pub fn changer_formule(base: &Connection, id: i64, formule: &Formule) -> Result<()> {
     let nom = if *formule == Formule::Payante { "payante" } else { "gratuite" };
-    // Revenir à la formule gratuite remet la copie sur le serveur.
-    base.execute(
-        "UPDATE comptes SET formule = ?1, stockage_local = CASE WHEN ?1 = 'payante' THEN stockage_local ELSE 0 END WHERE id = ?2",
-        params![nom, id],
-    )?;
+    base.execute("UPDATE comptes SET formule = ?1 WHERE id = ?2", params![nom, id])?;
     Ok(())
 }
 
-/// Tout garder sur le Mac (formule payante seulement).
-pub fn changer_stockage_local(base: &Connection, id: i64, actif: bool) -> Result<()> {
-    if actif && compte(base, id)?.formule != Formule::Payante {
-        bail!("garder tout sur le Mac est réservé à la formule payante");
-    }
-    base.execute("UPDATE comptes SET stockage_local = ?1 WHERE id = ?2", params![actif, id])?;
-    Ok(())
-}
-
-pub fn ajouter_octets(base: &Connection, id: i64, octets: i64) -> Result<()> {
-    base.execute("UPDATE comptes SET octets = max(0, octets + ?1) WHERE id = ?2", params![octets, id])?;
+/// La place prise sur le serveur (mesurée après chaque envoi).
+pub fn fixer_octets(base: &Connection, id: i64, octets: u64) -> Result<()> {
+    base.execute("UPDATE comptes SET octets = ?1 WHERE id = ?2", params![octets as i64, id])?;
     Ok(())
 }
 
@@ -181,13 +164,13 @@ pub fn supprimer(base: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
-/// (id, email, formule, stockage local, octets, appareils) de tous les comptes.
-pub fn tous(base: &Connection) -> Result<Vec<(i64, String, String, bool, i64, i64)>> {
+/// (id, email, formule, octets, appareils) de tous les comptes.
+pub fn tous(base: &Connection) -> Result<Vec<(i64, String, String, i64, i64)>> {
     let mut r = base.prepare(
-        "SELECT c.id, c.email, c.formule, c.stockage_local, c.octets, (SELECT count(*) FROM appareils a WHERE a.compte = c.id)
+        "SELECT c.id, c.email, c.formule, c.octets, (SELECT count(*) FROM appareils a WHERE a.compte = c.id)
          FROM comptes c ORDER BY c.id",
     )?;
-    let lignes = r.query_map([], |l| Ok((l.get(0)?, l.get(1)?, l.get(2)?, l.get(3)?, l.get(4)?, l.get(5)?)))?;
+    let lignes = r.query_map([], |l| Ok((l.get(0)?, l.get(1)?, l.get(2)?, l.get(3)?, l.get(4)?)))?;
     Ok(lignes.collect::<rusqlite::Result<_>>()?)
 }
 
@@ -206,10 +189,9 @@ mod tests {
         assert_eq!(authentifier(&base, "CAMILLE@exemple.fr", "un mot de passe long").unwrap(), id);
         let (appareil, jeton) = ouvrir_session(&base, id, "MacBook").unwrap();
         assert_eq!(session(&base, &jeton).unwrap(), Some((id, appareil.clone())));
-        assert!(changer_stockage_local(&base, id, true).is_err(), "gratuit : pas de stockage local");
+        assert_eq!(compte(&base, id).unwrap().quota, Formule::Gratuite.quota());
         changer_formule(&base, id, &Formule::Payante).unwrap();
-        changer_stockage_local(&base, id, true).unwrap();
-        assert!(!compte(&base, id).unwrap().copie_sur_le_serveur());
+        assert_eq!(compte(&base, id).unwrap().quota, Formule::Payante.quota());
         fermer_session(&base, &appareil).unwrap();
         assert_eq!(session(&base, &jeton).unwrap(), None);
     }

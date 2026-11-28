@@ -43,10 +43,14 @@ with the Keychain cannot be recovered by anyone.
 
 **On the publisher's servers.**
 
-- **Free plan**: everything B-Screen records is also copied to the publisher's servers (screen
-  images, text read, voices and their transcription, searches typed), so that your memory and your
-  assistant stay available away from this Mac and serve as a backup.
-- **Subscription**: the same copy, or, if you choose, everything kept on your Mac only.
+Everything B-Screen records is also copied to the publisher's servers (screen images, text read,
+voices and their transcription, searches typed), so that your memory and your assistant stay
+available away from this Mac and serve as a backup. This copy is part of the service, on the free
+plan as with the subscription.
+
+- **Space on the server**: 10 GB on the free plan, 30 GB with the subscription. When it is full,
+  the oldest is erased from the server to make room for the newest; it stays on your Mac as long as
+  the "Keep" setting allows.
 - **Never copied**: private browsing moments and what was said during them, the apps and sites you
   exclude, and anything during a pause (nothing is recorded then).
 
@@ -56,7 +60,7 @@ publisher can access it.** The publisher accesses it to run the service, for mai
 support you request, and to answer requests from competent authorities where the law requires it
 (court orders in particular). Each of these accesses is written to the log with its reason.
 
-Your copied data is kept as long as the account exists; you may export it or delete the account and
+Your copied data is kept as long as the account exists, within its space; you may export it or delete the account and
 everything in it at any time, unless the law requires it to be kept. A deleted account is erased
 from the servers within 30 days (backups included).
 

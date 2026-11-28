@@ -1,7 +1,7 @@
 //! Le compte et la copie de la mémoire sur le serveur de l'éditeur (28/11/2026).
 //!
-//! - Formule gratuite : tout est copié sur le serveur (sauf les moments privés).
-//! - Formule payante : au choix, la même copie, ou tout gardé sur le Mac.
+//! Connecté, tout est copié sur le serveur (sauf les moments privés) et reste aussi sur le Mac. Le
+//! serveur garde 10 Go par compte gratuit, 30 Go par abonné, et efface le plus ancien au-delà.
 //!
 //! Le jeton de ce Mac est rangé dans le Trousseau ; l'état de la copie (jusqu'où elle est faite)
 //! dans les données chiffrées (`synchro.json`). L'envoi se fait par tranches de 15 minutes, et
@@ -41,7 +41,9 @@ pub fn adresse() -> Option<String> {
 pub struct EtatCompte {
     pub email: String,
     pub formule: Option<Formule>,
-    pub stockage_local: bool,
+    /// Place prise sur le serveur, et place permise (relues après chaque passage).
+    pub place: u64,
+    pub quota: u64,
     /// La copie est faite jusqu'à ce moment.
     pub jusqu_ms: i64,
     pub dernier_envoi_ms: i64,
@@ -54,8 +56,9 @@ impl EtatCompte {
         !self.email.is_empty() && jeton().is_some()
     }
 
+    /// Connecté : tout est copié (formule gratuite comme abonnement).
     pub fn copie(&self) -> bool {
-        self.connecte() && !(self.formule == Some(Formule::Payante) && self.stockage_local)
+        self.connecte()
     }
 }
 
@@ -143,7 +146,8 @@ fn ouvrir_session(chemin: &str, email: &str, mot_de_passe: &str) -> Result<Compt
     }
     e.email = session.compte.email.clone();
     e.formule = Some(session.compte.formule.clone());
-    e.stockage_local = session.compte.stockage_local;
+    e.place = session.compte.octets;
+    e.quota = session.compte.quota;
     e.erreur = None;
     enregistrer(&e);
     tracing::info!(appareil = session.appareil, "compte connecté");
@@ -174,18 +178,8 @@ pub fn rafraichir() -> Result<Compte> {
     let compte: Compte = lire(appeler("GET", "/api/compte", None, None, &[])?)?;
     let mut e = etat();
     e.formule = Some(compte.formule.clone());
-    e.stockage_local = compte.stockage_local;
-    enregistrer(&e);
-    Ok(compte)
-}
-
-/// Tout garder sur le Mac (formule payante), ou revenir à la copie.
-pub fn changer_stockage_local(actif: bool) -> Result<Compte> {
-    let corps = serde_json::to_vec(&serde_json::json!({ "actif": actif }))?;
-    let compte: Compte = lire(appeler("POST", "/api/compte/stockage-local", Some(&corps), None, &[])?)?;
-    let mut e = etat();
-    e.stockage_local = compte.stockage_local;
-    e.formule = Some(compte.formule.clone());
+    e.place = compte.octets;
+    e.quota = compte.quota;
     enregistrer(&e);
     Ok(compte)
 }
@@ -206,11 +200,17 @@ pub struct Bilan {
     pub octets: u64,
 }
 
-/// Un passage : envoie les tranches en retard (24 au plus), puis s'arrête.
+/// Au plus ce nombre de vidéos et de voix par passage (un passage toutes les 5 minutes).
+const FICHIERS_PAR_PASSAGE: usize = 300;
+
+/// Un passage : les lignes en retard (par tranches de 15 min, 24 au plus), puis les vidéos et les
+/// voix pas encore envoyées (les plus récentes d'abord, 300 au plus). Rien n'est oublié : une
+/// vidéo qui attendait le retrait de ses images privées, ou une voix transcrite tard, part au
+/// passage suivant.
 pub fn envoyer(jusqu_au_plus: Option<i64>) -> Result<Bilan> {
     let mut e = etat();
     if !e.copie() {
-        bail!("pas de copie pour ce compte (déconnecté, ou tout gardé sur le Mac)");
+        bail!("pas connecté : rien n'est copié");
     }
     let donnees = chemins::donnees();
     let base = Base::ouvrir(&donnees.join("index.sqlite"))?;
@@ -220,39 +220,68 @@ pub fn envoyer(jusqu_au_plus: Option<i64>) -> Result<Bilan> {
         e.jusqu_ms = base.premier_moment_ms()?.unwrap_or(maintenant) - 1;
     }
     let mut bilan = Bilan::default();
+    // 1. Les lignes (images, textes, voix, recherches), dans l'ordre du temps.
     while e.jusqu_ms < fin_max && bilan.tranches < TRANCHES_PAR_PASSAGE {
         let fin = (e.jusqu_ms + TRANCHE_MS).min(fin_max);
         let lot = base.lot_pour_le_serveur(e.jusqu_ms, fin)?;
         if !lot.est_vide() {
-            let reponse: ReponseLot = lire(appeler("POST", "/api/synchro/lot", Some(&serde_json::to_vec(&lot)?), None, &[])?)?;
+            let _: ReponseLot = lire(appeler("POST", "/api/synchro/lot", Some(&serde_json::to_vec(&lot)?), None, &[])?)?;
             bilan.lignes += lot.images.len() + lot.apparitions.len() + lot.voix.len() + lot.recherches.len();
-            for chemin in reponse.fichiers_manquants {
-                let local = donnees.join(&chemin);
-                // Une vidéo déjà partie sur l'archive n'est plus là : elle n'est pas envoyée.
-                let Ok(octets) = std::fs::read(&local) else { continue };
-                let empreinte = empreinte(&octets);
-                drop(octets);
-                let reponse = appeler(
-                    "PUT",
-                    &format!("/api/synchro/fichier?chemin={chemin}"),
-                    None,
-                    Some(&local),
-                    &[format!("X-Empreinte: {empreinte}"), "Content-Type: application/octet-stream".into()],
-                )?;
-                let _: () = lire(reponse)?;
-                bilan.fichiers += 1;
-                bilan.octets += std::fs::metadata(&local).map(|m| m.len()).unwrap_or(0);
-            }
         }
         e.jusqu_ms = fin;
         e.dernier_envoi_ms = maintenant;
         bilan.tranches += 1;
         enregistrer(&e);
     }
+    // 2. Les fichiers, chacun noté quand il est parti.
+    let fichiers_max = std::env::var("BSCREEN_FICHIERS_MAX").ok().and_then(|n| n.parse().ok()).unwrap_or(FICHIERS_PAR_PASSAGE);
+    while bilan.fichiers < fichiers_max {
+        let lot = base.fichiers_a_envoyer(fin_max, 20.min(fichiers_max.saturating_sub(bilan.fichiers)).max(1))?;
+        if lot.est_vide() {
+            break;
+        }
+        let reponse: ReponseLot = lire(appeler("POST", "/api/synchro/lot", Some(&serde_json::to_vec(&lot)?), None, &[])?)?;
+        let chemins: Vec<String> = lot.morceaux.iter().map(|m| m.fichier.clone()).chain(lot.voix.iter().map(|v| v.fichier.clone())).collect();
+        for chemin in chemins {
+            if !reponse.fichiers_manquants.contains(&chemin) {
+                // Déjà sur le serveur.
+                base.noter_envoye(&chemin, 1)?;
+                continue;
+            }
+            let local = donnees.join(&chemin);
+            // Absent du Mac (parti sur l'archive du homelab, effacé) : noté, pour ne pas boucler.
+            let Ok(octets) = std::fs::read(&local) else {
+                base.noter_envoye(&chemin, 2)?;
+                continue;
+            };
+            let empreinte = empreinte(&octets);
+            let taille = octets.len() as u64;
+            drop(octets);
+            let reponse = appeler(
+                "PUT",
+                &format!("/api/synchro/fichier?chemin={chemin}"),
+                None,
+                Some(&local),
+                &[format!("X-Empreinte: {empreinte}"), "Content-Type: application/octet-stream".into()],
+            )?;
+            let _: () = lire(reponse)?;
+            base.noter_envoye(&chemin, 1)?;
+            bilan.fichiers += 1;
+            bilan.octets += taille;
+        }
+    }
     e.octets_envoyes += bilan.octets;
     e.erreur = None;
     enregistrer(&e);
     Ok(bilan)
+}
+
+/// Combien de vidéos et de voix attendent encore d'être envoyées.
+pub fn en_attente() -> u64 {
+    Base::ouvrir(&chemins::donnees().join("index.sqlite"))
+        .and_then(|b| b.fichiers_en_attente())
+        .map(|n| n.max(0) as u64)
+        .unwrap_or(0)
 }
 
 fn empreinte(octets: &[u8]) -> String {
@@ -290,10 +319,15 @@ pub fn demarrer() {
                 continue;
             }
             match envoyer(None) {
-                Ok(b) if b.tranches > 0 => {
-                    tracing::info!(tranches = b.tranches, lignes = b.lignes, fichiers = b.fichiers, mo = b.octets / 1_048_576, "copie sur le serveur")
+                Ok(b) => {
+                    if b.tranches > 0 || b.fichiers > 0 {
+                        tracing::info!(tranches = b.tranches, lignes = b.lignes, fichiers = b.fichiers, mo = b.octets / 1_048_576, "copie sur le serveur");
+                    }
+                    // La formule et la place peuvent changer côté serveur (abonnement, rotation).
+                    if let Err(err) = rafraichir() {
+                        tracing::warn!(%err, "compte pas relu");
+                    }
                 }
-                Ok(_) => {}
                 Err(err) => {
                     tracing::warn!(%err, "copie sur le serveur");
                     let mut e = etat();

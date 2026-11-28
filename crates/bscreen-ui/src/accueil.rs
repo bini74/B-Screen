@@ -644,12 +644,12 @@ impl Accueil {
         let mut elements = vec![
             titre(t!("Ton compte", "Your account")).into_any_element(),
             paragraphe(t!(
-                "En version gratuite, ta mémoire est copiée sur les serveurs de l'éditeur (en Europe) : ton \
-                 assistant reste disponible ailleurs que sur ce Mac. Les moments privés ne quittent jamais le Mac. \
-                 Avec l'abonnement, tu peux tout garder sur ce Mac seulement.",
-                "In the free version, your memory is copied to the publisher's servers (in Europe): your \
-                 assistant stays available away from this Mac. Private moments never leave the Mac. With \
-                 the subscription, you can keep everything on this Mac only."
+                "Ta mémoire reste sur ce Mac et est aussi copiée sur les serveurs de l'éditeur (en Europe) : \
+                 10 Go en formule gratuite, 30 Go avec l'abonnement ; au-delà, le plus ancien est effacé du \
+                 serveur. Les moments privés ne quittent jamais le Mac.",
+                "Your memory stays on this Mac and is also copied to the publisher's servers (in Europe): \
+                 10 GB on the free plan, 30 GB with the subscription; beyond that, the oldest is erased from \
+                 the server. Private moments never leave the Mac."
             ))
             .into_any_element(),
         ];

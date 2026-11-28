@@ -1,8 +1,8 @@
 //! Le serveur de B-Screen (28/11/2026).
 //!
 //! - Comptes : inscription et connexion depuis l'app (adresse + mot de passe), un jeton par Mac.
-//! - Mémoire : la formule gratuite copie tout ici ; la payante peut tout garder sur le Mac.
-//!   Les lignes vont dans une base par compte, les fichiers sont chiffrés avec la clé du serveur.
+//! - Mémoire : tout est copié ici (et reste sur le Mac), 10 Go par compte gratuit, 30 Go par abonné ;
+//!   au-delà, le plus ancien part. Une base par compte, fichiers chiffrés avec la clé du serveur.
 //! - Journal : chaque accès à une mémoire (par la personne ou par l'éditeur) est écrit, chaîné.
 //! - Rapports de plantage (`POST /rapports`) et mises à jour (`GET /maj/…`).
 //!
@@ -37,6 +37,8 @@ pub struct Etat {
     pub journal: journal::Journal,
     /// Essais de connexion récents, par adresse IP et par e-mail.
     essais: Mutex<HashMap<String, (Instant, u32)>>,
+    /// Place permise par formule (essais : plus petite).
+    pub quotas: Mutex<Option<(u64, u64)>>,
 }
 
 impl Etat {
@@ -47,8 +49,17 @@ impl Etat {
             coffre: coffre::Coffre::ouvrir(cle)?,
             journal: journal::Journal::ouvrir(&donnees.join("journal"))?,
             essais: Mutex::new(HashMap::new()),
+            quotas: Mutex::new(None),
             donnees,
         }))
+    }
+
+    /// La place d'une formule (10 Go, 30 Go ; autre chose pour les essais).
+    fn quota(&self, formule: &bscreen_core::synchro::Formule) -> u64 {
+        match *self.quotas.lock().unwrap_or_else(|e| e.into_inner()) {
+            Some((gratuit, payant)) => if *formule == bscreen_core::synchro::Formule::Payante { payant } else { gratuit },
+            None => formule.quota(),
+        }
     }
 
     fn base(&self) -> std::sync::MutexGuard<'_, Connection> {
@@ -112,7 +123,6 @@ pub fn routeur(etat: Arc<Etat>) -> Router {
         .route("/api/compte/connexion", post(connexion))
         .route("/api/compte/deconnexion", post(deconnexion))
         .route("/api/compte", get(lire_compte))
-        .route("/api/compte/stockage-local", post(stockage_local))
         .route("/api/compte/supprimer", post(supprimer))
         .route("/api/compte/export", get(exporter))
         .route("/api/synchro/lot", post(recevoir_lot))
@@ -189,21 +199,6 @@ async fn lire_compte(State(etat): State<Arc<Etat>>, entetes: HeaderMap) -> Repon
 }
 
 #[derive(Deserialize)]
-struct Actif {
-    actif: bool,
-}
-
-async fn stockage_local(State(etat): State<Arc<Etat>>, entetes: HeaderMap, Json(choix): Json<Actif>) -> Reponse<Compte> {
-    let (compte, _) = authentifie(&etat, &entetes)?;
-    let base = etat.base();
-    comptes::changer_stockage_local(&base, compte, choix.actif).map_err(|e| erreur(StatusCode::FORBIDDEN, e.to_string()))?;
-    let c = comptes::compte(&base, compte).map_err(interne)?;
-    drop(base);
-    etat.noter(compte, "stockage-local", if choix.actif { "tout garder sur le Mac" } else { "copie sur le serveur" });
-    Ok(Json(c))
-}
-
-#[derive(Deserialize)]
 struct MotDePasse {
     mot_de_passe: String,
 }
@@ -244,9 +239,6 @@ async fn exporter(State(etat): State<Arc<Etat>>, entetes: HeaderMap) -> Result<R
 
 async fn recevoir_lot(State(etat): State<Arc<Etat>>, entetes: HeaderMap, Json(lot): Json<Lot>) -> Reponse<ReponseLot> {
     let (compte, appareil) = authentifie(&etat, &entetes)?;
-    if !comptes::compte(&etat.base(), compte).map_err(interne)?.copie_sur_le_serveur() {
-        return Err(erreur(StatusCode::CONFLICT, "ce compte garde tout sur le Mac"));
-    }
     bloquant(move || {
         let mut base = memoire::ouvrir(&etat.donnees, compte).map_err(interne)?;
         let manquants = memoire::ranger(&mut base, &appareil, &lot).map_err(interne)?;
@@ -280,10 +272,21 @@ async fn recevoir_fichier(
     let (compte, appareil) = authentifie(&etat, &entetes)?;
     let empreinte = entetes.get("x-empreinte").and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
     bloquant(move || {
-        let base = memoire::ouvrir(&etat.donnees, compte).map_err(interne)?;
-        let taille = memoire::ranger_fichier(&etat.donnees, &etat.coffre, &base, compte, &appareil, &q.chemin, &empreinte, &corps)
+        let mut base = memoire::ouvrir(&etat.donnees, compte).map_err(interne)?;
+        memoire::ranger_fichier(&etat.donnees, &etat.coffre, &base, compte, &appareil, &q.chemin, &empreinte, &corps)
             .map_err(|e| erreur(StatusCode::BAD_REQUEST, e.to_string()))?;
-        comptes::ajouter_octets(&etat.base(), compte, taille as i64).map_err(interne)?;
+        // La place du compte : au-delà, le plus ancien part.
+        let formule = comptes::compte(&etat.base(), compte).map_err(interne)?.formule;
+        let quota = etat.quota(&formule);
+        let (rotation, prise) = memoire::faire_de_la_place(&etat.donnees, &mut base, compte, quota).map_err(interne)?;
+        if rotation.fichiers > 0 || rotation.avant_ms.is_some() {
+            etat.noter(
+                compte,
+                "rotation",
+                &format!("place pleine ({} Mo permis) : {} fichier(s) les plus anciens effacés ({} Mo)", quota / 1_048_576, rotation.fichiers, rotation.octets / 1_048_576),
+            );
+        }
+        comptes::fixer_octets(&etat.base(), compte, prise).map_err(interne)?;
         Ok(Json(()))
     })
     .await

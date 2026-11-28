@@ -1,9 +1,10 @@
 //! Ce que l'app et le serveur de l'éditeur s'échangent (28/11/2026) : le compte, et la mémoire
 //! copiée sur le serveur.
 //!
-//! - Formule gratuite : toute la mémoire est copiée sur le serveur (sauf les moments privés, qui ne
-//!   quittent jamais le Mac).
-//! - Formule payante : au choix, la même copie, ou tout gardé sur le Mac seulement.
+//! Toute la mémoire est copiée sur le serveur (sauf les moments privés, qui ne quittent jamais le
+//! Mac), et reste aussi sur le Mac. Sur le serveur, chaque compte a sa place : 10 Go en formule
+//! gratuite, 30 Go avec l'abonnement ; au-delà, le plus ancien est effacé du serveur pour faire de
+//! la place au nouveau (il reste sur le Mac selon le réglage « Garder »).
 //!
 //! L'app envoie des lots (les lignes de la base locale, par plage de temps déjà close), puis les
 //! fichiers que le serveur n'a pas encore (vidéos, voix). Chaque ligne garde son numéro local : le
@@ -23,22 +24,27 @@ pub enum Formule {
     Payante,
 }
 
+/// La place d'un compte sur le serveur.
+pub const QUOTA_GRATUIT: u64 = 10 * 1024 * 1024 * 1024;
+pub const QUOTA_PAYANT: u64 = 30 * 1024 * 1024 * 1024;
+
+impl Formule {
+    pub fn quota(&self) -> u64 {
+        match self {
+            Formule::Gratuite => QUOTA_GRATUIT,
+            Formule::Payante => QUOTA_PAYANT,
+        }
+    }
+}
+
 /// Ce que l'app sait du compte.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Compte {
     pub email: String,
     pub formule: Formule,
-    /// Tout garder sur le Mac seulement (permis à la formule payante).
-    pub stockage_local: bool,
-    /// Place prise sur le serveur.
+    /// Place prise sur le serveur, et place permise (au-delà, le plus ancien part).
     pub octets: u64,
-}
-
-impl Compte {
-    /// La mémoire de ce compte part-elle sur le serveur ?
-    pub fn copie_sur_le_serveur(&self) -> bool {
-        !(self.formule == Formule::Payante && self.stockage_local)
-    }
+    pub quota: u64,
 }
 
 /// Inscription ou connexion.
@@ -186,12 +192,8 @@ mod tests {
     }
 
     #[test]
-    fn copie_selon_la_formule() {
-        let mut c = Compte { email: "a@b.c".into(), formule: Formule::Gratuite, stockage_local: true, octets: 0 };
-        assert!(c.copie_sur_le_serveur(), "la formule gratuite copie toujours");
-        c.formule = Formule::Payante;
-        assert!(!c.copie_sur_le_serveur());
-        c.stockage_local = false;
-        assert!(c.copie_sur_le_serveur());
+    fn quotas() {
+        assert_eq!(Formule::Gratuite.quota(), 10 * 1024 * 1024 * 1024);
+        assert_eq!(Formule::Payante.quota(), 3 * Formule::Gratuite.quota());
     }
 }

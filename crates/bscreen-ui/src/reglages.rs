@@ -89,7 +89,8 @@ pub struct CompteUi {
     /// « Formule gratuite », « Abonnement ».
     pub formule: String,
     pub payante: bool,
-    pub stockage_local: bool,
+    /// « 1,2 Go sur 10 Go ; au-delà… ».
+    pub place: String,
     /// « Copiée jusqu'au 28/11 à 19:47 », « Tout reste sur ce Mac »…
     pub copie: String,
     pub erreur: Option<String>,
@@ -163,10 +164,6 @@ pub trait SourceReglages: Send + Sync {
         Err("pas de serveur".into())
     }
     fn deconnecter(&self) {}
-    /// Tout garder sur ce Mac (abonnement seulement).
-    fn stockage_local(&self, _actif: bool) -> Result<(), String> {
-        Err("pas de serveur".into())
-    }
 }
 
 struct ReglagesOuverts(Option<AnyWindowHandle>);
@@ -648,7 +645,6 @@ impl FenetreReglages {
         use bscreen_core::t;
         let Some(c) = self.etat.compte.clone() else { return div().into_any_element() };
         let lignes = if let Some(email) = &c.email {
-            let local = c.stockage_local;
             vec![
                 ligne(
                     email.clone(),
@@ -660,22 +656,7 @@ impl FenetreReglages {
                     })),
                 )
                 .into_any_element(),
-                ligne(
-                    t!("Tout garder sur ce Mac", "Keep everything on this Mac"),
-                    if c.payante {
-                        t!("Rien n'est copié sur le serveur", "Nothing is copied to the server")
-                    } else {
-                        t!("Réservé à l'abonnement : en formule gratuite, la mémoire est copiée sur le serveur", "Subscription only: on the free plan, the memory is copied to the server")
-                    },
-                    interrupteur("stockage-local", local, c.payante, cx.listener(move |f, _: &ClickEvent, _, cx| {
-                        if let Err(e) = f.source.stockage_local(!local) {
-                            f.annoncer(e, cx);
-                        }
-                        f.etat = f.source.etat();
-                        cx.notify();
-                    })),
-                )
-                .into_any_element(),
+                ligne(t!("Place sur le serveur", "Space on the server"), c.place.clone(), div()).into_any_element(),
                 ligne(
                     t!("Copie sur le serveur", "Copy on the server"),
                     c.erreur.clone().unwrap_or_else(|| c.copie.clone()),

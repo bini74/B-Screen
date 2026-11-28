@@ -28,7 +28,7 @@ Utilisation :
   bscreen corrections [--oublier N]  les corrections retenues par Ask (ou en oublier une)
   bscreen mesures [jours] le bilan de la semaine de mesures face aux objectifs du plan
   bscreen couts [jours]  ce qu'ont coûté les questions à Ask (jetons, dollars au tarif de l'API)
-  bscreen compte [inscription|connexion EMAIL | deconnexion | local oui|non]  le compte sur le serveur
+  bscreen compte [inscription|connexion EMAIL | deconnexion]  le compte sur le serveur
   bscreen synchro [--dernieres-minutes N]  un passage de copie sur le serveur (N : ne partir que de N minutes en arrière)
   bscreen rapport [minutes] [\"description\"]  prépare un rapport de bug autour d'il y a N minutes (sans l'envoyer)
   bscreen archive        où en est l'archive (serveur réglé dans les réglages)
@@ -544,15 +544,16 @@ fn main() -> Result<()> {
                     synchro::deconnecter()?;
                     println!("déconnecté");
                 }
-                Some("local") => {
-                    let compte = synchro::changer_stockage_local(arguments.get(2).map(String::as_str) == Some("oui"))?;
-                    println!("tout garder sur le Mac : {}", compte.stockage_local);
-                }
                 _ => {
+                    if synchro::etat().connecte() {
+                        let _ = synchro::rafraichir();
+                    }
                     let e = synchro::etat();
                     println!("serveur     {}", synchro::adresse().unwrap_or_else(|| "aucun dans cette version".into()));
                     println!("compte      {}", if e.connecte() { e.email.clone() } else { "non connecté".into() });
-                    println!("formule     {:?}, tout garder sur le Mac : {}", e.formule, e.stockage_local);
+                    println!("formule     {:?}", e.formule);
+                    println!("serveur     {} Mo sur {} Mo (au-delà, le plus ancien est effacé du serveur)", e.place / 1_048_576, e.quota / 1_048_576);
+                    println!("en attente  {} vidéo(s) ou voix", synchro::en_attente());
                     println!("copie       {}", if e.copie() { "oui" } else { "non" });
                     if e.jusqu_ms > 0 {
                         println!("copié jusqu'au {}", chrono::TimeZone::timestamp_millis_opt(&chrono::Local, e.jusqu_ms).single().map(|d| d.format("%d/%m %H:%M").to_string()).unwrap_or_default());

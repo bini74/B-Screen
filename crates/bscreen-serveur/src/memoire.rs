@@ -32,6 +32,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS textes_fts USING fts5(
 CREATE TRIGGER IF NOT EXISTS textes_ajout AFTER INSERT ON textes BEGIN
     INSERT INTO textes_fts(rowid, contenu) VALUES (new.cle, new.contenu);
 END;
+CREATE TRIGGER IF NOT EXISTS textes_retrait AFTER DELETE ON textes BEGIN
+    INSERT INTO textes_fts(textes_fts, rowid, contenu) VALUES ('delete', old.cle, old.contenu);
+END;
 CREATE TABLE IF NOT EXISTS apparitions (
     appareil TEXT NOT NULL, id INTEGER NOT NULL, texte INTEGER NOT NULL, ecran INTEGER NOT NULL,
     debut_ms INTEGER NOT NULL, fin_ms INTEGER NOT NULL, source INTEGER NOT NULL, vu INTEGER NOT NULL,
@@ -49,6 +52,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS voix_fts USING fts5(
 CREATE TRIGGER IF NOT EXISTS voix_ajout AFTER INSERT ON voix BEGIN
     INSERT INTO voix_fts(rowid, texte) VALUES (new.cle, coalesce(new.texte, ''));
 END;
+CREATE TRIGGER IF NOT EXISTS voix_retrait AFTER DELETE ON voix BEGIN
+    INSERT INTO voix_fts(voix_fts, rowid, texte) VALUES ('delete', old.cle, coalesce(old.texte, ''));
+END;
 CREATE TABLE IF NOT EXISTS recherches (
     appareil TEXT NOT NULL, id INTEGER NOT NULL, quand_ms INTEGER NOT NULL, moteur TEXT NOT NULL,
     requete TEXT NOT NULL, url TEXT,
@@ -57,8 +63,11 @@ CREATE TABLE IF NOT EXISTS recherches (
 CREATE TABLE IF NOT EXISTS fichiers (
     appareil TEXT NOT NULL, chemin TEXT NOT NULL, octets INTEGER NOT NULL, empreinte TEXT NOT NULL,
     recu_ms INTEGER NOT NULL,
+    -- le moment du fichier (début du morceau ou de la voix) : le plus ancien part en premier
+    quand_ms INTEGER NOT NULL,
     PRIMARY KEY (appareil, chemin)
 );
+CREATE INDEX IF NOT EXISTS fichiers_quand ON fichiers(quand_ms);
 ";
 
 pub fn dossier(donnees: &Path, compte: i64) -> PathBuf {
@@ -169,11 +178,91 @@ pub fn ranger_fichier(
     let provisoire = cible.with_extension("bsc.part");
     std::fs::write(&provisoire, &chiffre)?;
     std::fs::rename(&provisoire, &cible)?;
+    // Le moment du fichier : celui de son morceau ou de sa voix (sinon : maintenant).
+    let maintenant = chrono::Utc::now().timestamp_millis();
+    let quand: i64 = base
+        .query_row(
+            "SELECT coalesce((SELECT debut_ms FROM morceaux WHERE appareil = ?1 AND fichier = ?2),
+                             (SELECT debut_ms FROM voix WHERE appareil = ?1 AND fichier = ?2), ?3)",
+            params![appareil, chemin, maintenant],
+            |r| r.get(0),
+        )?;
     base.execute(
-        "INSERT OR REPLACE INTO fichiers VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![appareil, chemin, chiffre.len() as i64, vue, chrono::Utc::now().timestamp_millis()],
+        "INSERT OR REPLACE INTO fichiers VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![appareil, chemin, chiffre.len() as i64, vue, maintenant, quand],
     )?;
     Ok(chiffre.len() as u64)
+}
+
+/// La place prise par un compte : ses fichiers chiffrés et sa base (pages utilisées).
+pub fn place(base: &Connection) -> Result<u64> {
+    let fichiers: i64 = base.query_row("SELECT coalesce(sum(octets), 0) FROM fichiers", [], |r| r.get(0))?;
+    let pages: i64 = base.query_row(
+        "SELECT (SELECT page_count FROM pragma_page_count()) - (SELECT freelist_count FROM pragma_freelist_count())",
+        [],
+        |r| r.get(0),
+    )?;
+    let taille_page: i64 = base.query_row("SELECT page_size FROM pragma_page_size()", [], |r| r.get(0))?;
+    Ok((fichiers + pages * taille_page).max(0) as u64)
+}
+
+/// Ce qu'une rotation a effacé.
+#[derive(Debug, Default, PartialEq)]
+pub struct Rotation {
+    pub fichiers: u64,
+    pub octets: u64,
+    /// Tout ce qui est plus ancien que ce moment a été effacé du serveur.
+    pub avant_ms: Option<i64>,
+}
+
+/// Fait de la place : tant que le compte dépasse `quota`, le plus ancien part (fichiers d'abord,
+/// puis les lignes de la même période). Rend ce qui a été effacé et la place prise ensuite.
+pub fn faire_de_la_place(donnees: &Path, base: &mut Connection, compte: i64, quota: u64) -> Result<(Rotation, u64)> {
+    let mut rotation = Rotation::default();
+    let mut prise = place(base)?;
+    while prise > quota {
+        let plus_vieux: Option<(String, String, i64, i64)> = base
+            .query_row(
+                "SELECT appareil, chemin, octets, quand_ms FROM fichiers ORDER BY quand_ms, chemin LIMIT 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()?;
+        let avant = match plus_vieux {
+            Some((appareil, chemin, octets, quand)) => {
+                let _ = std::fs::remove_file(fichier_chiffre(donnees, compte, &appareil, &chemin));
+                base.execute("DELETE FROM fichiers WHERE appareil = ?1 AND chemin = ?2", params![appareil, chemin])?;
+                rotation.fichiers += 1;
+                rotation.octets += octets as u64;
+                // Tout ce qui précède le plus ancien fichier gardé part avec lui.
+                let suivant: Option<i64> = base.query_row("SELECT min(quand_ms) FROM fichiers", [], |r| r.get(0))?;
+                suivant.unwrap_or(quand + 1)
+            }
+            None => {
+                // Plus aucun fichier : les lignes du plus vieux jour partent.
+                let premier: Option<i64> = base.query_row("SELECT min(quand_ms) FROM images", [], |r| r.get(0))?;
+                match premier {
+                    Some(p) => p + 86_400_000,
+                    None => break,
+                }
+            }
+        };
+        // Les lignes de la période effacée partent avec ses fichiers.
+        let t = base.transaction()?;
+        t.execute("DELETE FROM images WHERE quand_ms < ?1", [avant])?;
+        t.execute("DELETE FROM apparitions WHERE fin_ms < ?1", [avant])?;
+        t.execute("DELETE FROM voix WHERE debut_ms < ?1 AND NOT EXISTS (SELECT 1 FROM fichiers f WHERE f.appareil = voix.appareil AND f.chemin = voix.fichier)", [avant])?;
+        t.execute("DELETE FROM recherches WHERE quand_ms < ?1", [avant])?;
+        t.execute("DELETE FROM morceaux WHERE coalesce(fin_ms, debut_ms) < ?1", [avant])?;
+        t.execute(
+            "DELETE FROM textes WHERE NOT EXISTS (SELECT 1 FROM apparitions a WHERE a.appareil = textes.appareil AND a.texte = textes.id)",
+            [],
+        )?;
+        t.commit()?;
+        rotation.avant_ms = Some(avant);
+        prise = place(base)?;
+    }
+    Ok((rotation, prise))
 }
 
 /// Relit un fichier en clair (export, lecture par l'éditeur).

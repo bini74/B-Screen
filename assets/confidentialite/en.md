@@ -26,7 +26,7 @@ sites you exclude, and nothing during a pause.
 
 | Purpose | Legal basis |
 |---|---|
-| Providing the service: recording, finding, copying to the server (free plan, or a subscription that copies), answering with Ask | Performance of the contract (GDPR art. 6.1.b); for sensitive data you record, your explicit consent given when signing up (art. 9.2.a) |
+| Providing the service: recording, finding, copying to the server, answering with Ask | Performance of the contract (GDPR art. 6.1.b); for sensitive data you record, your explicit consent given when signing up (art. 9.2.a) |
 | Security, maintenance, support, fixing bugs | The publisher's legitimate interest in running a safe service (art. 6.1.f) |
 | Answering requests from authorities | Legal obligation (art. 6.1.c) |
 | Billing the subscription | Performance of the contract; accounting obligations |
@@ -48,8 +48,9 @@ The publisher's servers are in France; no other processor has access to your mem
 ## How long
 
 - Memory on the Mac: per your "Keep" setting (30 days to forever).
-- Memory copied to the server: as long as the account exists; erased within 30 days after the
-  account is deleted (backups included).
+- Memory copied to the server: as long as the account exists, within its space (10 GB on the free
+  plan, 30 GB with the subscription: beyond that, the oldest is erased); erased within 30 days after
+  the account is deleted (backups included).
 - Access log: 1 year. Crash reports: 6 months.
 - Billing data: 10 years (accounting obligation).
 
@@ -59,8 +60,8 @@ On the Mac: AES-256 encrypted disk image (key in the Keychain), private moments 
 under Touch ID, secrets shown on screen (cards, passwords, keys) hidden before anything is stored. On
 the server: encrypted disks, files encrypted at rest with the publisher's keys, hashed passwords
 (Argon2id), HTTPS connections, restricted and logged administrative access, encrypted backups.
-**The copied memory is not end-to-end encrypted: the publisher can read it.** For nothing to leave
-your Mac, choose the subscription with "Keep everything on this Mac".
+**The copied memory is not end-to-end encrypted: the publisher can read it.** To keep a moment from
+leaving your Mac, use private browsing, exclude the app or site, or pause B-Screen.
 
 ## Your rights
 

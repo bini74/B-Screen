@@ -961,8 +961,9 @@ fn arret_propre_sur_signal() {
 fn compte_ui() -> reglages::CompteUi {
     use bscreen_core::synchro::Formule;
     let e = bscreen_macos::synchro::etat();
-    let copie = if !e.copie() {
-        bscreen_core::t!("Tout reste sur ce Mac", "Everything stays on this Mac").to_string()
+    let attente = bscreen_macos::synchro::en_attente();
+    let copie = if attente > 0 && e.jusqu_ms > 0 {
+        bscreen_core::tf!("{attente} vidéo(s) ou voix en cours d'envoi", "{attente} video(s) or voice(s) being sent")
     } else if e.jusqu_ms > 0 {
         let quand = chrono::TimeZone::timestamp_millis_opt(&chrono::Local, e.jusqu_ms)
             .single()
@@ -976,7 +977,16 @@ fn compte_ui() -> reglages::CompteUi {
         email: e.connecte().then(|| e.email.clone()),
         formule: e.formule.as_ref().map(|f| nom_formule(f).to_string()).unwrap_or_default(),
         payante: e.formule == Some(Formule::Payante),
-        stockage_local: e.stockage_local,
+        place: if e.quota > 0 {
+            bscreen_core::tf!(
+                "{} sur {} ; au-delà, le plus ancien est effacé du serveur (il reste sur ce Mac selon « Garder »)",
+                "{} of {}; beyond that, the oldest is erased from the server (it stays on this Mac per “Keep”)",
+                bscreen_macos::barre::taille_lisible(e.place),
+                bscreen_macos::barre::taille_lisible(e.quota)
+            )
+        } else {
+            String::new()
+        },
         copie,
         erreur: e.erreur.clone(),
     }
@@ -1351,10 +1361,6 @@ impl SourceReglages for SourceReglagesMac {
         if let Err(e) = bscreen_macos::synchro::deconnecter() {
             tracing::warn!(%e, "déconnexion");
         }
-    }
-
-    fn stockage_local(&self, actif: bool) -> Result<(), String> {
-        bscreen_macos::synchro::changer_stockage_local(actif).map(|_| ()).map_err(|e| e.to_string())
     }
 }
 

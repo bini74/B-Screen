@@ -177,7 +177,7 @@ pub fn raccourci_lisible(texte: &str) -> String {
     if r.cmd {
         s.push("⌘".into());
     }
-    s.push(if r.touche == "space" { "Espace".to_string() } else { r.touche.to_uppercase() });
+    s.push(if r.touche == "space" { crate::t!("Espace", "Space").to_string() } else { r.touche.to_uppercase() });
     s.join(" ")
 }
 

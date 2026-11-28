@@ -204,7 +204,7 @@ struct Groupe {
 }
 
 /// L'aide de la frise (touche ?) : tous les raccourcis, par thème. RACCOURCIS.md dit la même chose.
-const AIDE: &[(&str, &[(&str, &str)])] = &[
+const AIDE_FR: &[(&str, &[(&str, &str)])] = &[
     ("Partout", &[("⌥Espace", "Ouvrir ou fermer la frise"), ("⌥⇧A", "Ouvrir ou fermer Ask")]),
     (
         "Se déplacer",
@@ -279,7 +279,82 @@ const AIDE: &[(&str, &[(&str, &str)])] = &[
     ("Fermer", &[("Échap ou ⌘W", "Fermer la frise"), ("?", "Ouvrir ou fermer cette aide")]),
 ];
 
-/// Les thèmes de l'aide (rangs dans `AIDE`) en quatre colonnes de hauteur voisine. Des colonnes
+const AIDE_EN: &[(&str, &[(&str, &str)])] = &[
+    ("Anywhere", &[("⌥Espace", "Open or close the timeline"), ("⌥⇧A", "Open or close Ask")]),
+    (
+        "Moving around",
+        &[
+            ("← / →", "Previous / next moment"),
+            ("Two fingers", "Scroll through time"),
+            ("Pinch", "Zoom in or out; fully zoomed out, a thumbnail stands for up to 200 moments to go back fast"),
+            ("Click", "Go to a thumbnail's moment"),
+            ("⌘← / ⌘→", "Previous / next day"),
+            ("⌥← / ⌥→", "Where someone was speaking"),
+        ],
+    ),
+    (
+        "Voices",
+        &[
+            ("Space", "Listen to what was said (Space: stop)"),
+            ("↑ / ↓", "Choose the passage, if there are several"),
+            ("Click a sentence", "Listen to it"),
+            ("Click a name or “?”", "Say who is speaking, or rename the voice"),
+        ],
+    ),
+    (
+        "Text and pages",
+        &[
+            ("Drag", "Select text on the image"),
+            ("2 / 3 clicks", "A word / the line"),
+            ("⌘C", "Copy the selection, otherwise all the text"),
+            ("⌘O", "Reopen the web page"),
+        ],
+    ),
+    (
+        "Delete",
+        &[
+            ("⌥-clic · ⌥⇧←→", "Select moments"),
+            ("⌫ or ⌦", "Delete the selection"),
+            ("⌥⌫", "Delete the moment shown"),
+            ("Return / Esc", "Confirm / cancel"),
+        ],
+    ),
+    ("Private moments", &[("Return or click", "Unlock with Touch ID (5\u{a0}min)")]),
+    (
+        "Search",
+        &[
+            ("A letter", "Open search"),
+            ("⌘D or 🎙", "Search by voice (⌘D again to finish)"),
+            ("↓ or Return", "Next place"),
+            ("↑ or ⇧Return", "Previous place"),
+            ("Tab", "All places in a grid"),
+            ("Esc", "Close the grid, then search"),
+        ],
+    ),
+    (
+        "Filters",
+        &[
+            ("@safari", "An app (part of the name is enough)"),
+            ("@yesterday, @monday…", "A day (@today, @monday…)"),
+            ("@said", "Only what was said"),
+            ("@said @yesterday bar", "Filters combine with words"),
+        ],
+    ),
+    (
+        "Ask",
+        &[
+            ("Return", "Ask the question (or a follow-up)"),
+            ("⌘N", "Start over"),
+            ("⌘D or 🎙", "Ask by voice (⌘D again to send)"),
+            ("⌘Return", "Open the cited moment in the timeline"),
+            ("Badge", "Fast, Balanced, Thorough, On this Mac"),
+            ("Esc", "Close (the exchange stays 30\u{a0}min)"),
+        ],
+    ),
+    ("Close", &[("Esc or ⌘W", "Close the timeline"), ("?", "Open or close this help")]),
+];
+
+/// Les thèmes de l'aide (rangs dans `AIDE_FR` et `AIDE_EN`) en quatre colonnes de hauteur voisine. Des colonnes
 /// fixes : avec un retour à la ligne automatique, le panneau ne prenait la hauteur que d'une rangée.
 const COLONNES_AIDE: [&[usize]; 4] = [&[0, 1], &[2, 3, 5], &[6, 7], &[8, 4, 9]];
 
@@ -323,6 +398,7 @@ fn panneau_aide(cx: &mut Context<Frise>) -> gpui::Stateful<gpui::Div> {
                     .child(div().flex_1().min_w_0().text_size(px(13.0)).text_color(rgb(0xEBEBF5)).child(*quoi))
             }))
     };
+    let aide = if bscreen_core::langue::anglais() { AIDE_EN } else { AIDE_FR };
     let colonnes = COLONNES_AIDE.iter().map(|rangs| {
         div()
             .w(px(320.0))
@@ -330,7 +406,7 @@ fn panneau_aide(cx: &mut Context<Frise>) -> gpui::Stateful<gpui::Div> {
             .flex()
             .flex_col()
             .gap(px(22.0))
-            .children(rangs.iter().map(|&k| section(&AIDE[k])))
+            .children(rangs.iter().map(|&k| section(&aide[k])))
     });
     div()
         .id("aide")
@@ -370,13 +446,13 @@ fn panneau_aide(cx: &mut Context<Frise>) -> gpui::Stateful<gpui::Div> {
                                 .text_size(px(20.0))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(0xFFFFFF))
-                                .child("Raccourcis de B-Screen"),
+                                .child(bscreen_core::t!("Raccourcis de B-Screen", "B-Screen shortcuts")),
                         )
                         .child(
                             div()
                                 .text_size(px(12.0))
                                 .text_color(rgba(0xEBEBF599))
-                                .child("? ou Échap pour fermer · tout est aussi dans RACCOURCIS.md"),
+                                .child(bscreen_core::t!("? ou Échap pour fermer · tout est aussi dans RACCOURCIS.md", "? or Esc to close")),
                         ),
                 )
                 .child(div().flex().flex_row().items_start().gap(px(32.0)).children(colonnes)),
@@ -425,7 +501,7 @@ fn regrouper(moments: &[Moment], resultats: &[usize], marques: &Marques) -> Vec<
         let (cle, ecart) = if entendu {
             ("voix".to_string(), ECART_VOIX_MS)
         } else if let Some(rang) = sens {
-            (format!("sens {rang}"), 0)
+            (bscreen_core::tf!("sens {rang}", "meaning {rang}"), 0)
         } else {
             (cle_d_endroit(m), ECART_GROUPE_MS)
         };
@@ -1368,7 +1444,7 @@ impl Frise {
                 if self.source.commencer_dictee() {
                     self.micro = 1;
                 } else {
-                    self.note_micro = Some("Le micro ne répond pas");
+                    self.note_micro = Some(bscreen_core::t!("Le micro ne répond pas", "The microphone doesn't respond"));
                 }
             }
             1 => {
@@ -1390,7 +1466,7 @@ impl Frise {
                                 frise.suivre_avec_la_grille();
                             }
                             None => {
-                                frise.note_micro = Some("Rien compris : réessaie");
+                                frise.note_micro = Some(bscreen_core::t!("Rien compris : réessaie", "Didn't catch that: try again"));
                                 if frise.recherche.is_empty() {
                                     frise.focus_recherche.focus(window);
                                 }
@@ -1804,7 +1880,7 @@ impl Frise {
                 self.selection_texte = None;
             }
             None => self.annoncer(
-                if sens > 0 { "Aucune voix après ce moment" } else { "Aucune voix avant ce moment" }.to_string(),
+                if sens > 0 { bscreen_core::t!("Aucune voix après ce moment", "No voice after this moment") } else { bscreen_core::t!("Aucune voix avant ce moment", "No voice before this moment") }.to_string(),
                 cx,
             ),
         }
@@ -1875,7 +1951,7 @@ impl Frise {
                     frise.deverrouille = true;
                     frise.numero_deverrouillage += 1;
                     let numero = frise.numero_deverrouillage;
-                    frise.annoncer("Moments privés visibles pendant 5 minutes".to_string(), cx);
+                    frise.annoncer(bscreen_core::t!("Moments privés visibles pendant 5 minutes", "Private moments visible for 5 minutes").to_string(), cx);
                     cx.spawn(async move |vue, cx| {
                         cx.background_executor().timer(std::time::Duration::from_secs(300)).await;
                         let _ = vue.update(cx, |frise, cx| {
@@ -1954,9 +2030,9 @@ impl Frise {
                     p.locuteur_id = locuteur_id;
                     p.locuteur = nom.clone();
                 }
-                self.annoncer(format!("Passage rangé : {}", nom.unwrap_or_else(|| "?".to_string())), cx);
+                self.annoncer(bscreen_core::tf!("Passage rangé : {}", "Passage assigned: {}", nom.unwrap_or_else(|| "?".to_string())), cx);
             }
-            None => self.annoncer("Pas pu corriger ce passage".to_string(), cx),
+            None => self.annoncer(bscreen_core::t!("Pas pu corriger ce passage", "Couldn't correct this passage").to_string(), cx),
         }
         cx.notify();
     }
@@ -1984,9 +2060,9 @@ impl Frise {
                         self.passages = self.source.voix();
                         self.passages.sort_by_key(|p| p.debut_ms);
                         self.activite_pour = (0, 0);
-                        self.annoncer(format!("Voix reconnue : {nom}"), cx);
+                        self.annoncer(bscreen_core::tf!("Voix reconnue : {nom}", "Voice recognised: {nom}"), cx);
                     } else {
-                        self.annoncer("Nom pas enregistré".to_string(), cx);
+                        self.annoncer(bscreen_core::t!("Nom pas enregistré", "Name not saved").to_string(), cx);
                     }
                 }
             }
@@ -2036,7 +2112,7 @@ impl Frise {
         let dits: Vec<Passage> = self.passages_du_moment(actuel).into_iter().cloned().collect();
         if dits.is_empty() {
             let cache = self.moments.get(actuel).is_some_and(|m| self.verrouille(m));
-            let message = if cache { "Moment privé : Entrée pour déverrouiller" } else { "Rien n'a été dit à ce moment" };
+            let message = if cache { bscreen_core::t!("Moment privé : Entrée pour déverrouiller", "Private moment: Return to unlock") } else { bscreen_core::t!("Rien n'a été dit à ce moment", "Nothing was said at this moment") };
             self.annoncer(message.to_string(), cx);
             return;
         }
@@ -2081,7 +2157,7 @@ impl Frise {
             self.source.arreter_ecoute();
         }
         let Some(duree) = self.source.ecouter(&passage, 0.0) else {
-            self.annoncer("Ce passage ne peut pas être lu".to_string(), cx);
+            self.annoncer(bscreen_core::t!("Ce passage ne peut pas être lu", "This passage can't be played").to_string(), cx);
             return;
         };
         self.numero_ecoute += 1;
@@ -2133,7 +2209,7 @@ impl Frise {
                     .pr(px(4.0))
                     .text_size(px(13.0))
                     .text_color(rgb(0xEBEBF5))
-                    .child(format!("Qui parle à {} ?", heure(choix.debut_ms, false))),
+                    .child(bscreen_core::tf!("Qui parle à {} ?", "Who is speaking at {}?", heure(choix.debut_ms, false))),
             );
         for (id, nom) in &choix.proposees {
             let id = *id;
@@ -2143,7 +2219,7 @@ impl Frise {
                 )),
             );
         }
-        rangee = rangee.child(bouton("voix-nouvelle".into(), "Nouvelle voix…".to_string(), false).on_click(
+        rangee = rangee.child(bouton("voix-nouvelle".into(), bscreen_core::t!("Nouvelle voix…", "New voice…").to_string(), false).on_click(
             cx.listener(move |frise, _: &ClickEvent, window, cx| {
                 frise.commencer_nommage(CibleNom::Passage(passage), None, window, cx)
             }),
@@ -2157,7 +2233,7 @@ impl Frise {
                 .child(
                     bouton(
                         "voix-renommer".into(),
-                        format!("Renommer « {} »…", nom.clone().unwrap_or_else(|| format!("Voix {id}"))),
+                        bscreen_core::tf!("Renommer « {} »…", "Rename “{}”…", nom.clone().unwrap_or_else(|| bscreen_core::tf!("Voix {id}", "Voice {id}"))),
                         false,
                     )
                     .on_click(cx.listener(move |frise, _: &ClickEvent, window, cx| {
@@ -2166,7 +2242,7 @@ impl Frise {
                 );
         }
         rangee.child(
-            bouton("voix-annuler".into(), "Annuler".to_string(), false).on_click(cx.listener(
+            bouton("voix-annuler".into(), bscreen_core::t!("Annuler", "Cancel").to_string(), false).on_click(cx.listener(
                 |frise, _: &ClickEvent, _, cx| {
                     frise.choix_voix = None;
                     cx.notify();
@@ -2198,7 +2274,7 @@ impl Frise {
             return;
         }
         if self.verrouille(&self.moments[self.actuel()]) {
-            self.annoncer("Moment privé : Entrée pour le déverrouiller".to_string(), cx);
+            self.annoncer(bscreen_core::t!("Moment privé : Entrée pour le déverrouiller", "Private moment: Return to unlock it").to_string(), cx);
             return;
         }
         // Une sélection sur l'image : on copie exactement elle.
@@ -2206,19 +2282,19 @@ impl Frise {
             let n = texte.split_whitespace().count();
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(texte));
             self.annoncer(
-                format!("Sélection copiée ({n} mot{})", if n > 1 { "s" } else { "" }),
+                bscreen_core::tf!("Sélection copiée ({n} mot{})", "Selection copied ({n} word{})", if n > 1 { "s" } else { "" }),
                 cx,
             );
             return;
         }
         let lignes = self.source.texte_visible(&self.moments[self.actuel()]);
         if lignes.is_empty() {
-            self.annoncer("Pas de texte lu à ce moment".to_string(), cx);
+            self.annoncer(bscreen_core::t!("Pas de texte lu à ce moment", "No text read at this moment").to_string(), cx);
             return;
         }
         let n = lignes.len();
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(lignes.join("\n")));
-        self.annoncer(format!("Texte copié ({n} ligne{})", if n > 1 { "s" } else { "" }), cx);
+        self.annoncer(bscreen_core::tf!("Texte copié ({n} ligne{})", "Text copied ({n} line{})", if n > 1 { "s" } else { "" }), cx);
     }
 
     /// ⌘O : rouvre la page web affichée à ce moment.
@@ -2229,9 +2305,9 @@ impl Frise {
         match self.moments[self.actuel()].url.clone() {
             Some(url) => {
                 cx.open_url(&url);
-                self.annoncer("Page ouverte dans le navigateur".to_string(), cx);
+                self.annoncer(bscreen_core::t!("Page ouverte dans le navigateur", "Page opened in the browser").to_string(), cx);
             }
-            None => self.annoncer("Pas de page web à ce moment".to_string(), cx),
+            None => self.annoncer(bscreen_core::t!("Pas de page web à ce moment", "No web page at this moment").to_string(), cx),
         }
     }
 
@@ -2263,9 +2339,9 @@ impl Frise {
             }
             None => {
                 let texte = if sens < 0 {
-                    "Pas d'enregistrement plus ancien"
+                    bscreen_core::t!("Pas d'enregistrement plus ancien", "No older recording")
                 } else {
-                    "C'est le jour le plus récent"
+                    bscreen_core::t!("C'est le jour le plus récent", "This is the most recent day")
                 };
                 self.annoncer(texte.to_string(), cx);
             }
@@ -2754,6 +2830,10 @@ fn couleur_par_defaut(identifiant: &str) -> u32 {
 }
 
 const JOURS: [&str; 7] = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+const JOURS_EN: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const MOIS_EN: [&str; 12] = [
+    "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+];
 const MOIS: [&str; 12] = [
     "janvier",
     "février",
@@ -2771,6 +2851,12 @@ const MOIS: [&str; 12] = [
 
 fn date_lisible(quand_ms: i64) -> String {
     match Local.timestamp_millis_opt(quand_ms).single() {
+        Some(d) if bscreen_core::langue::anglais() => format!(
+            "{}, {} {}",
+            JOURS_EN[d.weekday().num_days_from_monday() as usize],
+            MOIS_EN[d.month0() as usize],
+            d.day()
+        ),
         Some(d) => format!(
             "{} {} {}",
             JOURS[d.weekday().num_days_from_monday() as usize],
@@ -2823,7 +2909,7 @@ fn separer_filtres(recherche: &str) -> (String, Vec<String>, Vec<u32>, bool) {
         match mot.strip_prefix('@') {
             Some(filtre) if !filtre.is_empty() => {
                 let filtre = filtre.to_lowercase();
-                if ["dit", "voix", "entendu", "paroles"].contains(&filtre.as_str()) {
+                if ["dit", "voix", "entendu", "paroles", "said", "voice", "heard", "spoken"].contains(&filtre.as_str()) {
                     voix = true;
                     continue;
                 }
@@ -2841,12 +2927,13 @@ fn separer_filtres(recherche: &str) -> (String, Vec<String>, Vec<u32>, bool) {
 /// « hier » → 1, « aujourdhui » → 0, « lundi » → le dernier lundi (0 si c'est aujourd'hui).
 fn jours_en_arriere(filtre: &str, aujourd_hui: chrono::Weekday) -> Option<u32> {
     const JOURS: [&str; 7] = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+    const DAYS: [&str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
     match filtre {
-        "aujourdhui" | "aujourd'hui" | "aujourd’hui" => Some(0),
-        "hier" => Some(1),
+        "aujourdhui" | "aujourd'hui" | "aujourd’hui" | "today" => Some(0),
+        "hier" | "yesterday" => Some(1),
         "avant-hier" | "avanthier" => Some(2),
         jour => {
-            let cible = JOURS.iter().position(|j| *j == jour)? as u32;
+            let cible = JOURS.iter().chain(DAYS.iter()).position(|j| *j == jour)? as u32 % 7;
             Some((aujourd_hui.num_days_from_monday() + 7 - cible) % 7)
         }
     }
@@ -2911,7 +2998,7 @@ fn qui_parle(p: &Passage) -> (String, u32) {
     let qui = p
         .locuteur
         .clone()
-        .unwrap_or_else(|| if p.micro || p.appel { "?" } else { "Vidéo" }.to_string());
+        .unwrap_or_else(|| if p.micro || p.appel { "?" } else { bscreen_core::t!("Vidéo", "Video") }.to_string());
     (qui, couleur)
 }
 
@@ -2947,8 +3034,8 @@ fn ligne_parole(p: &Passage, requete: &str, en_ecoute: bool, choisie: bool, past
     let comprise = p.texte.as_deref().is_some_and(|t| !t.is_empty());
     let texte: SharedString = match &p.texte {
         Some(t) if !t.is_empty() => format!("« {t} »").into(),
-        Some(_) => "(voix pas comprise)".into(),
-        None => "(transcription en attente…)".into(),
+        Some(_) => bscreen_core::t!("(voix pas comprise)", "(voice not understood)").into(),
+        None => bscreen_core::t!("(transcription en attente…)", "(transcription pending…)").into(),
     };
     let surlignage = HighlightStyle {
         color: Some(rgb(0x1D1D1F).into()),
@@ -3082,7 +3169,7 @@ impl Render for Frise {
                     .rounded(px(14.0))
                     .bg(rgba(0x00000080))
                     .text_color(rgb(0xFFFFFF))
-                    .child("Rien d'enregistré pour l'instant · Échap pour fermer"),
+                    .child(bscreen_core::t!("Rien d'enregistré pour l'instant · Échap pour fermer", "Nothing recorded yet · Esc to close")),
             );
         }
 
@@ -3327,7 +3414,7 @@ impl Render for Frise {
                                 .text_size(px(22.0))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(0xFFFFFF))
-                                .child("Navigation privée"),
+                                .child(bscreen_core::t!("Navigation privée", "Private browsing")),
                         )
                         .child(
                             div()
@@ -3340,7 +3427,7 @@ impl Render for Frise {
                                 .child(if en_cours {
                                     "Touch ID…"
                                 } else {
-                                    "Clique ou appuie sur Entrée pour voir avec Touch ID"
+                                    bscreen_core::t!("Clique ou appuie sur Entrée pour voir avec Touch ID", "Click or press Return to view with Touch ID")
                                 }),
                         ),
                 )
@@ -3430,8 +3517,8 @@ impl Render for Frise {
                     .text_color(rgb(0xFFFFFF))
                     .text_size(px(14.0))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(format!(
-                        "Supprimer {n} image{pluriel} définitivement ? Entrée pour confirmer · Échap pour annuler"
+                    .child(bscreen_core::tf!(
+                        "Supprimer {n} image{pluriel} définitivement ? Entrée pour confirmer · Échap pour annuler", "Delete {n} image{pluriel} permanently? Return to confirm · Esc to cancel"
                     )),
             )
             });
@@ -3454,8 +3541,8 @@ impl Render for Frise {
                 })
                 .collect();
             note_recherche = Some(match textes.first().and_then(|t| t.strip_prefix(PAR_L_IMAGE)) {
-                Some(ressemble) => format!("Trouvé par l'image : elle ressemble à {ressemble}"),
-                None => format!("Trouvé par le sens : {}", courts.join(", ")),
+                Some(ressemble) => bscreen_core::tf!("Trouvé par l'image : elle ressemble à {ressemble}", "Found by the image: it looks like {ressemble}"),
+                None => bscreen_core::tf!("Trouvé par le sens : {}", "Found by meaning: {}", courts.join(", ")),
             });
         } else if self.recherche_ouverte
             && self.resultats_ids.contains(&moment.id)
@@ -3472,11 +3559,11 @@ impl Render for Frise {
             }
             if cadres.is_empty() {
                 note_recherche = Some(if self.resultats_vus.contains(&moment.id) {
-                    "Trouvé à ce moment, mais pas lisible sur l'image"
+                    bscreen_core::t!("Trouvé à ce moment, mais pas lisible sur l'image", "Found at this moment, but not readable on the image")
                 } else if self.resultats_entendus.contains(&moment.id) {
-                    "Entendu à ce moment : la phrase est en bas"
+                    bscreen_core::t!("Entendu à ce moment : la phrase est en bas", "Heard at this moment: the sentence is at the bottom")
                 } else {
-                    "Trouvé dans du texte caché ou hors de l'écran"
+                    bscreen_core::t!("Trouvé dans du texte caché ou hors de l'écran", "Found in hidden or off-screen text")
                 }
                 .to_string());
             }
@@ -3534,7 +3621,7 @@ impl Render for Frise {
                     .text_size(px(12.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(0x1D1D1F))
-                    .child("▼ plus bas")
+                    .child(bscreen_core::t!("▼ plus bas", "▼ below"))
             })
             .collect();
         // Barre rangée : une poignée en bas pour la faire revenir.
@@ -3561,7 +3648,7 @@ impl Render for Frise {
                 .text_size(px(13.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(0xFFFFFF))
-                .child("▲ Afficher la frise")
+                .child(bscreen_core::t!("▲ Afficher la frise", "▲ Show the timeline"))
         });
 
         // Champ de recherche, en haut au centre : une pilule transparente, seulement floue,
@@ -3581,26 +3668,26 @@ impl Render for Frise {
             if self.recherche_en_cours {
                 "…".to_string()
             } else if self.recherche.trim().chars().count() >= 2 {
-                "aucun résultat".to_string()
+                bscreen_core::t!("aucun résultat", "no results").to_string()
             } else {
                 String::new()
             }
         } else {
             let n = self.groupes.len();
-            format!("{} / {n} endroit{}", self.groupe_courant + 1, if n > 1 { "s" } else { "" })
+            bscreen_core::tf!("{} / {n} endroit{}", "{} / {n} place{}", self.groupe_courant + 1, if n > 1 { "s" } else { "" })
         };
         let (texte_champ, discret) = if self.micro == 1 {
-            ("J'écoute…  ⌘D pour chercher".to_string(), false)
+            (bscreen_core::t!("J'écoute…  ⌘D pour chercher", "Listening…  ⌘D to search").to_string(), false)
         } else if self.micro == 2 {
-            ("Je transcris…".to_string(), true)
+            (bscreen_core::t!("Je transcris…", "Transcribing…").to_string(), true)
         } else if let Some(note) = self.note_micro.filter(|_| self.recherche.is_empty()) {
             (note.to_string(), true)
         } else if !self.recherche.is_empty() {
             (format!("{}▏", self.recherche), false)
         } else if self.recherche_ouverte {
-            ("▏Tape ce que tu cherches…".to_string(), true)
+            (bscreen_core::t!("▏Tape ce que tu cherches…", "▏Type what you're looking for…").to_string(), true)
         } else {
-            ("Rechercher dans ton passé  ·  ? pour l'aide".to_string(), true)
+            (bscreen_core::t!("Rechercher dans ton passé  ·  ? pour l'aide", "Search your past  ·  ? for help").to_string(), true)
         };
         let champ = div()
             .id("recherche")
@@ -3685,7 +3772,7 @@ impl Render for Frise {
                         div()
                             .text_size(px(13.0))
                             .text_color(rgb(couleur_discrete))
-                            .child("Échap"),
+                            .child(bscreen_core::t!("Échap", "Esc")),
                     ),
             );
         // Sous le champ : comment naviguer, et pourquoi rien n'est encadré quand c'est le cas.
@@ -3699,7 +3786,7 @@ impl Render for Frise {
                 .justify_center()
                 .gap(px(8.0))
                 .child(etiquette(
-                    "↩ endroit suivant · ⇧↩ précédent · Tab : tous les endroits · @app @hier @dit pour filtrer · Échap".to_string(),
+                    bscreen_core::t!("↩ endroit suivant · ⇧↩ précédent · Tab : tous les endroits · @app @hier @dit pour filtrer · Échap", "↩ next place · ⇧↩ previous · Tab: all places · @app @yesterday @said to filter · Esc").to_string(),
                     false,
                 ))
                 .children(note_recherche.map(|note| etiquette(note, true)))
@@ -3756,7 +3843,7 @@ impl Render for Frise {
                             .text_size(px(13.0))
                             .font_weight(FontWeight::BOLD)
                             .child(if saisie.is_empty() {
-                                "Qui parle ?▏".to_string()
+                                bscreen_core::t!("Qui parle ?▏", "Who is speaking?▏").to_string()
                             } else {
                                 format!("{saisie}▏")
                             })
@@ -3782,19 +3869,19 @@ impl Render for Frise {
                 }))
                 .child(etiquette(
                     if self.nommage.is_some() {
-                        "Tape le nom · ↩ pour valider · Échap pour annuler".to_string()
+                        bscreen_core::t!("Tape le nom · ↩ pour valider · Échap pour annuler", "Type the name · ↩ to confirm · Esc to cancel").to_string()
                     } else if self.choix_voix.is_some() {
-                        "Seul ce passage change, et la voix choisie apprend de lui · Échap pour annuler".to_string()
+                        bscreen_core::t!("Seul ce passage change, et la voix choisie apprend de lui · Échap pour annuler", "Only this passage changes, and the chosen voice learns from it · Esc to cancel").to_string()
                     } else {
-                        let action = if self.ecoute.is_some() { "■ Espace pour arrêter" } else { "▶ Espace pour écouter" };
+                        let action = if self.ecoute.is_some() { bscreen_core::t!("■ Espace pour arrêter", "■ Space to stop") } else { bscreen_core::t!("▶ Espace pour écouter", "▶ Space to listen") };
                         if plusieurs {
-                            format!(
-                                "{action} · passage {} sur {} : ↑↓ ou clic pour choisir · clic sur le nom pour dire qui parle",
+                            bscreen_core::tf!(
+                                "{action} · passage {} sur {} : ↑↓ ou clic pour choisir · clic sur le nom pour dire qui parle", "{action} · passage {} of {}: ↑↓ or click to choose · click the name to say who is speaking",
                                 choisi + 1,
                                 dits.len()
                             )
                         } else {
-                            format!("{action} · clic sur le nom pour dire qui parle")
+                            bscreen_core::tf!("{action} · clic sur le nom pour dire qui parle", "{action} · click the name to say who is speaking")
                         }
                     },
                     false,
@@ -3829,8 +3916,8 @@ impl Render for Frise {
                     date_lisible(premier),
                     if nom.is_empty() { String::new() } else { format!(" · {nom}") },
                     match (groupe.entendu, du_mac) {
-                        (true, true) => " · son du Mac",
-                        (true, false) => " · dit",
+                        (true, true) => bscreen_core::t!(" · son du Mac", " · Mac sound"),
+                        (true, false) => bscreen_core::t!(" · dit", " · said"),
                         _ => "",
                     }
                 );
@@ -3880,7 +3967,7 @@ impl Render for Frise {
                                 )
                                 .child(badge(icone, &nom, &identifiant, 28.0).absolute().left(px(-10.0)).top(px(-10.0)))
                                 .children((nombre > 1).then(|| {
-                                    etiquette(format!("{nombre} moments"), true).absolute().right(px(8.0)).top(px(8.0))
+                                    etiquette(bscreen_core::tf!("{nombre} moments", "{nombre} moments"), true).absolute().right(px(8.0)).top(px(8.0))
                                 })),
                         )
                         .child(etiquette(titre, est_courant))
@@ -3918,10 +4005,10 @@ impl Render for Frise {
                         .flex()
                         .justify_center()
                         .child(etiquette(
-                            format!(
-                                "{n} endroit{pluriel} ({moments_trouves} moment{}){} · ↓ ou Entrée : le suivant · clic pour y aller · Tab ou Échap : la frise",
+                            bscreen_core::tf!(
+                                "{n} endroit{pluriel} ({moments_trouves} moment{}){} · ↓ ou Entrée : le suivant · clic pour y aller · Tab ou Échap : la frise", "{n} place{pluriel} ({moments_trouves} moment{}){} · ↓ or Return: next · click to go there · Tab or Esc: the timeline",
                                 if moments_trouves > 1 { "s" } else { "" },
-                                if n > GROUPES_GRILLE { format!(", les {GROUPES_GRILLE} premiers") } else { String::new() }
+                                if n > GROUPES_GRILLE { bscreen_core::tf!(", les {GROUPES_GRILLE} premiers", ", the first {GROUPES_GRILLE}") } else { String::new() }
                             ),
                             true,
                         )),
@@ -4030,13 +4117,13 @@ impl Render for Frise {
                                         )
                                         .child(etiquette(
                                             if self.selection.is_empty() {
-                                                format!(
-                                                    "{} moments · tape pour chercher · ⌥←→ voix · ⌘C copier · Échap",
+                                                bscreen_core::tf!(
+                                                    "{} moments · tape pour chercher · ⌥←→ voix · ⌘C copier · Échap", "{} moments · type to search · ⌥←→ voices · ⌘C copy · Esc",
                                                     self.moments.len()
                                                 )
                                             } else {
-                                                format!(
-                                                    "{} sélectionnée(s) · ⌫ pour supprimer · Échap pour annuler",
+                                                bscreen_core::tf!(
+                                                    "{} sélectionnée(s) · ⌫ pour supprimer · Échap pour annuler", "{} selected · ⌫ to delete · Esc to cancel",
                                                     self.selection.len()
                                                 )
                                             },

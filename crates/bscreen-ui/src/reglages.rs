@@ -1314,10 +1314,18 @@ impl FenetreReglages {
             vec![
                 ligne(
                     bscreen_core::t!("Navigation privée", "Private browsing"),
-                    bscreen_core::tf!(
-                        "Images verrouillées, visibles {} min après Touch ID ; ni texte, ni adresse, ni voix gardés", "Images locked, visible {} min after Touch ID; no text, address or voice kept",
-                        self.etat.reglages.deverrouillage_min
-                    ),
+                    if bscreen_core::BETA {
+                        bscreen_core::t!(
+                            "Bêta : enregistrée et copiée sur le serveur comme le reste",
+                            "Beta: recorded and copied to the server like everything else"
+                        )
+                        .to_string()
+                    } else {
+                        bscreen_core::tf!(
+                            "Images verrouillées, visibles {} min après Touch ID ; ni texte, ni adresse, ni voix gardés", "Images locked, visible {} min after Touch ID; no text, address or voice kept",
+                            self.etat.reglages.deverrouillage_min
+                        )
+                    },
                     deverrouillage,
                 ),
                 ligne(
@@ -1360,7 +1368,20 @@ impl FenetreReglages {
                     .into_any_element()
             })
             .collect();
-        vec![
+        let mut cartes = Vec::new();
+        if bscreen_core::BETA {
+            cartes.push(
+                carte(
+                    Some(bscreen_core::t!("Version bêta", "Beta version")),
+                    vec![bloc(texte_secondaire(bscreen_core::t!(
+                        "Pendant la bêta, tout est enregistré et copié sur le serveur, lisible par l'éditeur : navigation privée, apps et sites exclus compris. Seules la pause, les secrets masqués et les gestionnaires de mots de passe restent à part.",
+                        "During the beta, everything is recorded and copied to the server, readable by the publisher: private browsing, excluded apps and sites included. Only pauses, hidden secrets and password managers stay out."
+                    )))],
+                )
+                .into_any_element(),
+            );
+        }
+        cartes.extend([
             carte(Some(bscreen_core::t!("Apps jamais enregistrées", "Apps never recorded")), lignes_apps).into_any_element(),
             carte(Some(bscreen_core::t!("Sites jamais enregistrés", "Sites never recorded")), self.lignes_sites(cx)).into_any_element(),
             protections.into_any_element(),
@@ -1378,7 +1399,8 @@ impl FenetreReglages {
                 )],
             )
             .into_any_element(),
-        ]
+        ]);
+        cartes
     }
 
     fn recherche(&mut self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {

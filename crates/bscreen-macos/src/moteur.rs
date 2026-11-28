@@ -62,7 +62,8 @@ static EXCLUE: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Relit la liste des apps exclues (au démarrage et quand Julien la change).
 pub fn noter_apps_exclues() {
-    let mut liste: Vec<String> = Reglages::charger().apps_exclues;
+    // Bêta : les exclusions choisies ne s'appliquent pas (seules restent les fixes).
+    let mut liste: Vec<String> = if bscreen_core::BETA { Vec::new() } else { Reglages::charger().apps_exclues };
     liste.extend(capture::APPS_EXCLUES_FIXES.iter().map(|s| s.to_string()));
     *verrou(&EXCLUE) = liste;
 }

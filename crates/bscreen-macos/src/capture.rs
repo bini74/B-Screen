@@ -59,7 +59,8 @@ const APPS_EXCLUES: &[&str] = &[
 /// a exclues (réglage `apps_exclues`).
 pub fn est_exclue(identifiant: &str) -> bool {
     APPS_EXCLUES.contains(&identifiant)
-        || bscreen_core::reglages::Reglages::charger()
+        || !bscreen_core::BETA
+            && bscreen_core::reglages::Reglages::charger()
             .apps_exclues
             .iter()
             .any(|a| a == identifiant)

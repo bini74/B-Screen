@@ -1021,11 +1021,17 @@ impl SourceAccueil for SourceAccueilMac {
 
     fn contrat(&self) -> String {
         // Le contrat, puis la politique de confidentialité : acceptés ensemble à l'accueil.
-        if bscreen_core::langue::anglais() {
-            [include_str!("../../../assets/cluf/en.md"), include_str!("../../../assets/confidentialite/en.md")].join("\n\n")
+        // En bêta, les règles de la bêta d'abord (elles passent avant le reste).
+        let (beta, cluf, politique) = if bscreen_core::langue::anglais() {
+            (include_str!("../../../assets/cluf/beta-en.md"), include_str!("../../../assets/cluf/en.md"), include_str!("../../../assets/confidentialite/en.md"))
         } else {
-            [include_str!("../../../assets/cluf/fr.md"), include_str!("../../../assets/confidentialite/fr.md")].join("\n\n")
+            (include_str!("../../../assets/cluf/beta-fr.md"), include_str!("../../../assets/cluf/fr.md"), include_str!("../../../assets/confidentialite/fr.md"))
+        };
+        let mut parties = vec![cluf, politique];
+        if bscreen_core::BETA {
+            parties.insert(0, beta);
         }
+        parties.join("\n\n")
     }
 
     fn autorisations(&self) -> Vec<(String, String, bool, bool)> {

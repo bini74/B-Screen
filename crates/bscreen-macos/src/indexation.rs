@@ -112,7 +112,11 @@ pub fn surveiller() {
         return;
     }
     tracing::error!(secondes = (maintenant - depuis) / 1000, "lecture du texte bloquée (Vision ne répond plus) : B-Screen se relance");
-    let n = avec_base(|b| b.noter_privee_apps(depuis - 5_000, maintenant, texte::NAVIGATEURS)).unwrap_or(0);
+    let n = if bscreen_core::BETA {
+        0
+    } else {
+        avec_base(|b| b.noter_privee_apps(depuis - 5_000, maintenant, texte::NAVIGATEURS)).unwrap_or(0)
+    };
     if n > 0 {
         tracing::warn!(images = n, "images de navigateur prises pendant le blocage : verrouillées par précaution");
     }
@@ -277,6 +281,10 @@ fn boucle(reception: mpsc::Receiver<Travail>) {
         // Un site jamais enregistré (réglages) : comme la navigation privée.
         if travail.navigateur && !lecture.privee && lecture.url.as_deref().is_some_and(crate::vivants::site_exclu) {
             lecture.privee = true;
+        }
+        // Bêta : la navigation privée et les sites exclus sont gardés et copiés comme le reste.
+        if bscreen_core::BETA && lecture.privee {
+            lecture.privee = false;
         }
         if travail.navigateur && lecture.privee {
             drop(travail.tampon.take());

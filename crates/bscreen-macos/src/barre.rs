@@ -286,7 +286,10 @@ impl Barre {
             (Some(_), Some(nom)) => bscreen_core::tf!("Ne plus enregistrer « {nom} »", "Stop recording “{nom}”"),
             _ => bscreen_core::t!("Ne plus enregistrer l'app au premier plan", "Stop recording the frontmost app").to_string(),
         });
-        self.exclure.set_enabled(excluable.is_some());
+        self.exclure.set_enabled(excluable.is_some() && !bscreen_core::BETA);
+        if bscreen_core::BETA {
+            self.exclure.set_text(bscreen_core::t!("Bêta : tout est enregistré et copié", "Beta: everything is recorded and copied"));
+        }
         let n = self.reglages.apps_exclues.len();
         self.reinclure.set_text(if n == 0 {
             bscreen_core::t!("Aucune app exclue par toi", "No app excluded by you").to_string()

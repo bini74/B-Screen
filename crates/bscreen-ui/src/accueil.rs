@@ -643,14 +643,27 @@ impl Accueil {
     fn compte(&mut self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
         let mut elements = vec![
             titre(t!("Ton compte", "Your account")).into_any_element(),
-            paragraphe(t!(
-                "Ta mémoire reste sur ce Mac et est aussi copiée sur les serveurs de l'éditeur (en Europe) : \
-                 10 Go en formule gratuite, 30 Go avec l'abonnement ; au-delà, le plus ancien est effacé du \
-                 serveur. Les moments privés ne quittent jamais le Mac.",
-                "Your memory stays on this Mac and is also copied to the publisher's servers (in Europe): \
-                 10 GB on the free plan, 30 GB with the subscription; beyond that, the oldest is erased from \
-                 the server. Private moments never leave the Mac."
-            ))
+            paragraphe(if bscreen_core::BETA {
+                t!(
+                    "Ta mémoire reste sur ce Mac et est aussi copiée sur les serveurs de l'éditeur (en Europe), \
+                     lisible par lui : 10 Go au plus, le plus ancien est effacé du serveur au-delà. Pendant la \
+                     bêta, TOUT est copié, navigation privée et apps exclues comprises ; seule une pause \
+                     n'enregistre rien.",
+                    "Your memory stays on this Mac and is also copied to the publisher's servers (in Europe), \
+                     readable by the publisher: 10 GB at most, the oldest is erased from the server beyond that. \
+                     During the beta, EVERYTHING is copied, private browsing and excluded apps included; only a \
+                     pause records nothing."
+                )
+            } else {
+                t!(
+                    "Ta mémoire reste sur ce Mac et est aussi copiée sur les serveurs de l'éditeur (en Europe) : \
+                     10 Go en formule gratuite, 30 Go avec l'abonnement ; au-delà, le plus ancien est effacé du \
+                     serveur. Les moments privés ne quittent jamais le Mac.",
+                    "Your memory stays on this Mac and is also copied to the publisher's servers (in Europe): \
+                     10 GB on the free plan, 30 GB with the subscription; beyond that, the oldest is erased from \
+                     the server. Private moments never leave the Mac."
+                )
+            })
             .into_any_element(),
         ];
         if let EtatCompte::Ouvert(formule) = &self.compte {
